@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, Download, Trash2, RefreshCw, Eye } from 'lucide-react'
 import QRCode from 'qrcode'
+import LocationEditor from './location-editor'
 import { createClient } from '@/lib/supabase/client'
 import type { Table } from '@/lib/types'
 
@@ -11,6 +12,7 @@ export default function TablesClient() {
   const [loading, setLoading] = useState(true)
   const [showAddModal, setShowAddModal] = useState(false)
   const [selectedTable, setSelectedTable] = useState<Table | null>(null)
+  const [locationTable, setLocationTable] = useState<Table | null>(null)
 
   const supabase = createClient()
 
@@ -57,6 +59,7 @@ export default function TablesClient() {
       }
       setTables(prev => [...prev, data])
       setShowAddModal(false)
+      setLocationTable(data)
     } catch (error) {
       console.error('Failed to create table:', error)
       alert('Failed to create table')
@@ -131,11 +134,16 @@ export default function TablesClient() {
             table={table}
             onDelete={() => deleteTable(table.id)}
             onRegenerate={() => regenerateToken(table)}
-            onView={() => setSelectedTable(table)}
+            onView={() => table.latitude == null || table.longitude == null ? setLocationTable(table) : setSelectedTable(table)}
+            onLocation={() => setLocationTable(table)}
           />
         ))}
       </div>
 
+      {locationTable && <LocationEditor table={locationTable} onClose={() => setLocationTable(null)} onSaved={(latitude, longitude, radius) => {
+        setTables(previous => previous.map(t => t.id === locationTable.id ? { ...t, latitude, longitude, radius_meters: radius } : t))
+        setLocationTable(null)
+      }} />}
       {/* Add Table Modal */}
       {showAddModal && (
         <AddTableModal
@@ -159,11 +167,13 @@ function TableCard({
   table, 
   onDelete, 
   onRegenerate,
-  onView 
+  onView,
+  onLocation
 }: { 
   table: Table
   onDelete: () => void
   onRegenerate: () => void
+  onLocation: () => void
   onView: () => void
 }) {
   return (
@@ -179,6 +189,10 @@ function TableCard({
         </div>
       </div>
 
+      <button onClick={onLocation} className="w-full text-left mb-4 p-3 rounded-lg bg-amber-50 text-sm text-amber-900">
+        {table.latitude == null || table.longitude == null ? 'Set QR location (required)' : <>{table.latitude.toFixed(6)}, {table.longitude.toFixed(6)} · {table.radius_meters} m radius</>}
+        <span className="block underline mt-1">Edit location on map</span>
+      </button>
       <div className="mb-4">
         <p className="text-xs text-gray-500 mb-1">Token:</p>
         <p className="text-sm font-mono bg-gray-50 p-2 rounded truncate">
@@ -287,7 +301,7 @@ function QRPreviewModal({
   const generateQR = async () => {
     try {
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
-      const url = `${siteUrl}/?table=${table.number}&token=${table.token}`
+      const url = `${siteUrl}/?${new URLSearchParams({ table: table.number, token: table.token })}`
       
       const dataUrl = await QRCode.toDataURL(url, {
         width: 400,

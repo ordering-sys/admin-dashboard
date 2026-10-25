@@ -19,6 +19,9 @@ export interface Table {
   number: string
   token: string
   active: boolean
+  latitude: number | null
+  longitude: number | null
+  radius_meters: number
 }
 
 export interface Order {
