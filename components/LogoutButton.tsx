@@ -9,10 +9,10 @@ export function LogoutButton() {
       onClick={() => signOut({ callbackUrl: "/auth/login" })}
       aria-label="Log out"
       title="Log out"
-      className="flex items-center gap-2 text-sm hover:text-amber-200 transition-colors"
+      className="admin-logout-button"
     >
-      <LogOut size={16} />
-      Logout
+      <LogOut size={18} aria-hidden="true" />
+      <span>Log out</span>
     </button>
   );
 }

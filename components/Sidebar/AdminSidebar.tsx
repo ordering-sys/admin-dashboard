@@ -1,0 +1,97 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useRef } from 'react'
+import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { LogoutButton } from '@/components/LogoutButton'
+import { adminNavigation, adminNavigationGroups, isAdminRouteActive } from '@/lib/admin-navigation'
+import { canAccess, type Role } from '@/lib/roles'
+
+type AdminSidebarProps = {
+  role: Role
+  pathname: string
+  collapsed: boolean
+  mobileOpen: boolean
+  onClose: () => void
+  onToggleCollapsed: () => void
+}
+
+export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
+  const sidebarRef = useRef<HTMLElement>(null)
+  const visibleLinks = adminNavigation.filter(link => canAccess(role, link.href))
+
+  useEffect(() => {
+    if (!mobileOpen) return
+    const sidebar = sidebarRef.current
+    if (!sidebar) return
+    const previousOverflow = document.body.style.overflow
+    const previousFocus = document.activeElement
+    document.body.style.overflow = 'hidden'
+    const focusable = () => Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]'))
+      .filter(element => element.getClientRects().length > 0)
+    focusable()[0]?.focus()
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.preventDefault(); onClose() }
+      if (event.key !== 'Tab') return
+      const elements = focusable()
+      const first = elements[0], last = elements[elements.length - 1]
+      if (!first) return
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const handleResize = () => { if (desktop.matches) onClose() }
+    document.addEventListener('keydown', handleKey)
+    desktop.addEventListener('change', handleResize)
+    handleResize()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKey)
+      desktop.removeEventListener('change', handleResize)
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
+    }
+  }, [mobileOpen, onClose])
+
+  return <>
+    {mobileOpen && <div className="admin-scrim" aria-hidden="true" onClick={onClose} />}
+    <aside ref={sidebarRef} id="admin-navigation" className={`admin-sidebar ${mobileOpen ? 'is-open' : ''}`}
+      role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen ? true : undefined} aria-label="Admin navigation">
+      <div className="admin-brand-row">
+        <Link href={role === 'chef' ? '/kds' : '/dashboard'} className="admin-brand" aria-label="The Bean Haven home" title="The Bean Haven home" onClick={onClose}>
+          <span className="admin-brand-icon"><Coffee size={24} aria-hidden="true" /></span>
+          <span className="admin-brand-copy"><strong>The Bean Haven</strong><small>MANAGEMENT STUDIO</small></span>
+        </Link>
+        <button className="admin-drawer-close admin-icon-button" aria-label="Close navigation" onClick={onClose}><X size={20} /></button>
+      </div>
+      <div className="admin-sidebar-tools">
+        <span>Your workspace</span>
+        <button className="admin-sidebar-collapse admin-icon-button" onClick={onToggleCollapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+          aria-controls="admin-navigation-links" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
+      </div>
+      <nav id="admin-navigation-links" className="admin-nav" aria-label="Main navigation">
+        {adminNavigationGroups.map(group => {
+          const groupLinks = visibleLinks.filter(link => link.group === group)
+          if (!groupLinks.length) return null
+          return <div className="admin-nav-group" key={group}>
+            <p className="admin-sidebar-label">{group}</p>
+            {groupLinks.map(({ href, label, description, icon: Icon }) => {
+              const active = isAdminRouteActive(pathname, href)
+              return <Link key={href} href={href} onClick={onClose} aria-current={active ? 'page' : undefined} aria-label={label} title={label}
+                className={`admin-nav-link ${active ? 'is-active' : ''}`}>
+                <span className="admin-nav-icon"><Icon size={20} aria-hidden="true" /></span>
+                <span className="admin-nav-copy"><strong>{label}</strong><small>{description}</small></span>
+                {active && <ChevronRight size={16} className="admin-nav-chevron" aria-hidden="true" />}
+              </Link>
+            })}
+          </div>
+        })}
+      </nav>
+      <div className="admin-sidebar-bottom">
+        <LogoutButton />
+      </div>
+    </aside>
+  </>
+}

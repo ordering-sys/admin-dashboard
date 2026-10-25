@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/current-user'
-import TablesClient from './tables-client'
+import TablesClient from '@/components/Table/tables-client';
 
 export default async function TablesPage() {
   const actor = await getCurrentUser()

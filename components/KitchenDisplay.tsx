@@ -203,7 +203,7 @@ export function KitchenDisplay({
     const lines = order.items
       .map(
         (item) =>
-          `<tr><td>${item.quantity}x</td><td>${item.name_en}<br/><small>${item.name_km}</small></td><td>${item.notes ?? ''}</td></tr>`
+          `<tr><td>${item.quantity}x</td><td>${item.name_en}<br/><small>${item.name_km}</small></td><td>${item.sugar_level != null ? `Sugar: ${item.sugar_level}%<br/>` : ''}${item.notes ?? ''}</td></tr>`
       )
       .join('')
     const html = `<!DOCTYPE html><html><head><title>Order ${order.id.slice(0, 8)}</title>
@@ -415,6 +415,7 @@ function OrderCard({
               <span className={`block text-xs ${isKitchen ? 'text-slate-500' : 'text-gray-500'}`}>
                 {item.name_km}
               </span>
+              {item.sugar_level != null && <span className="block text-xs font-semibold text-amber-500">Sugar / កម្រិតជាតិស្ករ: {item.sugar_level}%</span>}
               {item.notes ? (
                 <span className="text-xs italic text-amber-500/90">Note: {item.notes}</span>
               ) : null}
