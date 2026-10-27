@@ -1,8 +1,8 @@
-'use client'
+﻿'use client'
 
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
-import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { adminNavigation, adminNavigationGroups, isAdminRouteActive } from '@/lib/admin-navigation'
 import { canAccess, type Role } from '@/lib/roles'
@@ -18,6 +18,7 @@ type AdminSidebarProps = {
 
 export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
+  const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[role]
   const visibleLinks = adminNavigation.filter(link => canAccess(role, link.href))
 
   useEffect(() => {
@@ -90,8 +91,11 @@ export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, o
         })}
       </nav>
       <div className="admin-sidebar-bottom">
+        <div className="admin-sidebar-role" title={roleLabel} aria-label={"Role: " + roleLabel}><ShieldCheck size={17} aria-hidden="true" /><span><small>YOUR ROLE</small><strong>{roleLabel}</strong></span></div>
         <LogoutButton />
       </div>
     </aside>
   </>
 }
+
+

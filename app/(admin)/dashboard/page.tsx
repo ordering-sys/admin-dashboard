@@ -1,4 +1,4 @@
-import Link from 'next/link'
+﻿import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/current-user'
 import { ArrowRight, ArrowUpRight, Coffee, QrCode, Utensils, ChefHat, Users, MapPin, ReceiptText, ShieldCheck } from 'lucide-react'
@@ -7,7 +7,7 @@ export default async function DashboardPage() {
   const actor = await getCurrentUser()
   if (!actor) redirect('/auth/login')
   if (actor.role === 'chef') redirect('/kds')
-  const isAdmin = actor.role === 'admin'
+  const isAdmin = actor.role === 'admin' || actor.role === 'super_admin'
   const cards = [
     ...(isAdmin ? [{ href: '/menu', icon: Utensils, title: 'Menu & availability', description: 'Keep dishes, photos, prices and availability up to date.', category: 'YOUR MENU', action: 'Manage menu', accent: 'mint' }] : []),
     { href: '/tables', icon: QrCode, title: 'Tables & QR codes', description: 'Create tables, set shop locations and prepare QR codes for your guests.', category: 'GUEST EXPERIENCE', action: 'Manage tables', accent: 'amber' },
@@ -28,7 +28,7 @@ export default async function DashboardPage() {
         <div className="[&_h1]:mt-[17px] [&_h1]:mb-4 [&_h1]:text-[clamp(34px,3.6vw,48px)] [&_h1]:leading-[1.12] [&_h1]:font-semibold max-[681px]:[&_h1]:text-[38px] [&>p]:m-0 [&>p]:max-w-[425px] [&>p]:text-[13px] [&>p]:leading-[1.85] [&>p]:text-[var(--text-secondary)] max-[681px]:[&>p]:text-xs">
           <span className="inline-flex items-center gap-2 text-[10px] leading-[1.6] font-semibold tracking-[0.14em] text-[var(--primary)]"><Coffee size={15} aria-hidden="true" /> THE BEAN HAVEN</span>
           <h1 id="dashboard-title">A good day<br />starts here.</h1>
-          <p>Your café, thoughtfully managed. Keep the menu fresh, welcome your guests and help your team serve with care.</p>
+          <p>Your cafÃ©, thoughtfully managed. Keep the menu fresh, welcome your guests and help your team serve with care.</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 max-[951px]:gap-x-3.5 max-[951px]:gap-y-1.5 max-[461px]:flex-col max-[461px]:items-stretch">
             <Link href={isAdmin ? '/menu' : '/tables'} className="inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-[10px] bg-[var(--primary)] px-[18px] py-3 text-xs font-semibold text-[var(--text-invert)] transition-[filter] duration-180 hover:brightness-[1.08] motion-reduce:transition-none">
               {isAdmin ? 'Manage menu' : 'Manage tables'}<ArrowRight size={17} aria-hidden="true" />
@@ -88,3 +88,4 @@ export default async function DashboardPage() {
     </div>
   )
 }
+

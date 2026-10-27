@@ -1,4 +1,4 @@
--- Complete admin dashboard user and role setup for Supabase SQL Editor.
+﻿-- Complete admin dashboard user and role setup for Supabase SQL Editor.
 -- Safe to run for a new database or an existing admin_users table.
 -- Existing users without a role become admins. Legacy kitchen users become chefs.
 -- The application uses the service role only on the server for this table.
@@ -28,7 +28,7 @@ WHERE role = 'kitchen';
 
 ALTER TABLE public.admin_users
   ADD CONSTRAINT admin_users_role_check
-  CHECK (role IN ('admin', 'cashier', 'chef'));
+  CHECK (role IN ('super_admin', 'admin', 'cashier', 'chef'));
 
 CREATE INDEX IF NOT EXISTS idx_admin_users_email
   ON public.admin_users (email);
@@ -70,3 +70,4 @@ COMMIT;
 -- INSERT INTO public.admin_users (email, password_hash, name, role)
 -- VALUES ('admin@example.com', '<bcrypt-hash>', 'Initial Admin', 'admin');
 -- After signing in, create cashier and chef accounts on the Users page.
+

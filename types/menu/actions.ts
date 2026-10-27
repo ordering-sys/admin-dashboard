@@ -1,4 +1,4 @@
-'use server'
+﻿'use server'
 
 import { isSugarSchemaUnavailable, parseSugarSettings } from '@/lib/sugar'
 import { revalidatePath } from 'next/cache'
@@ -8,7 +8,7 @@ import { uploadMenuImage, discardMenuImage } from '@/lib/r2'
 
 export async function saveMenuItem(id: string | null, form: FormData) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
 
   const name_en = String(form.get('name_en') ?? '').trim()
   const name_km = String(form.get('name_km') ?? '').trim()
@@ -92,7 +92,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
 
 export async function deleteMenuItem(id: string) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
   const { data, error } = await createAdminClient().from('menu_items').delete().eq('id', id).select('id').maybeSingle()
   if (error) {
     console.error('Menu delete failed:', error)
@@ -105,7 +105,7 @@ export async function deleteMenuItem(id: string) {
 
 export async function setMenuAvailability(id: string, available: boolean) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
   if (typeof available !== 'boolean') return { error: 'Invalid availability.' }
   const { data, error } = await createAdminClient().from('menu_items').update({ available }).eq('id', id).select('id').maybeSingle()
   if (error) {
@@ -116,3 +116,4 @@ export async function setMenuAvailability(id: string, available: boolean) {
   revalidatePath('/menu')
   return { success: true }
 }
+
