@@ -1,5 +1,6 @@
-'use server'
+﻿'use server'
 
+import { isSugarSchemaUnavailable, parseSugarSettings } from '@/lib/sugar'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUser } from '@/lib/current-user'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -7,7 +8,7 @@ import { uploadMenuImage, discardMenuImage } from '@/lib/r2'
 
 export async function saveMenuItem(id: string | null, form: FormData) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
 
   const name_en = String(form.get('name_en') ?? '').trim()
   const name_km = String(form.get('name_km') ?? '').trim()
@@ -30,6 +31,9 @@ export async function saveMenuItem(id: string | null, form: FormData) {
       return { error: 'Image URL must be a valid HTTP or HTTPS URL.' }
     }
   }
+  let sugar: ReturnType<typeof parseSugarSettings>
+  try { sugar = parseSugarSettings(form, category) }
+  catch (error) { return { error: error instanceof Error ? error.message : 'Invalid sugar options.' } }
   const file = form.get('image')
   let uploadedKey: string | undefined
   if (file instanceof File && file.size > 0) {
@@ -42,11 +46,26 @@ export async function saveMenuItem(id: string | null, form: FormData) {
       return { error: cause instanceof Error && (cause.message.startsWith('Choose ') || cause.message.startsWith('Image uploads are not configured.')) ? cause.message : 'Could not upload the image. Check the R2 configuration and try again.' }
     }
   }
-  const values = { name_en, name_km, category, description, image_url, price, available: form.get('available') === 'on' }
+  const values = { ...sugar, name_en, name_km, category, description, image_url, price, available: form.get('available') === 'on' }
   const db = createAdminClient()
   try {
     const query = id ? db.from('menu_items').update(values).eq('id', id) : db.from('menu_items').insert(values)
-    const { data, error } = await query.select('id').maybeSingle()
+    let { data, error } = await query.select('id').maybeSingle()
+    if (isSugarSchemaUnavailable(error)) {
+      if (sugar.sugar_levels.length) {
+        if (uploadedKey) {
+          try { await discardMenuImage(uploadedKey) } catch (cleanupError) { console.error('Menu image cleanup failed:', cleanupError) }
+        }
+        return { error: 'The database is missing sugar-level columns. Run SUGAR-LEVEL-SETUP.sql in the shared Supabase SQL Editor, then try again.' }
+      }
+      const legacyValues = Object.fromEntries(Object.entries(values).filter(([key]) =>
+        key !== 'sugar_levels' && key !== 'default_sugar_level'
+      ))
+      const fallbackQuery = id ? db.from('menu_items').update(legacyValues).eq('id', id) : db.from('menu_items').insert(legacyValues)
+      const fallbackResult = await fallbackQuery.select('id').maybeSingle()
+      data = fallbackResult.data
+      error = fallbackResult.error
+    }
     if (error) throw error
     if (!data) throw new Error('Menu item no longer exists')
   } catch (cause) {
@@ -54,7 +73,18 @@ export async function saveMenuItem(id: string | null, form: FormData) {
     if (uploadedKey) {
       try { await discardMenuImage(uploadedKey) } catch (cleanupError) { console.error('Menu image cleanup failed:', cleanupError) }
     }
-    return { error: 'Could not save the menu item. Refresh and try again.' }
+    const message = cause instanceof Error ? cause.message : ''
+    if (message.includes('menu_items_sugar_values_check') || message.includes('menu_items_sugar_check')) {
+      return { error: 'Sugar settings are invalid. Choose allowed sugar levels and a default level from that list, then try again.' }
+    }
+    if (message.includes('Menu item no longer exists')) {
+      return { error: 'This menu item could not be updated because it no longer exists. Refresh the menu and try again.' }
+    }
+    return {
+      error: message
+        ? `Could not save the menu item: ${message}`
+        : 'Could not save the menu item. Refresh and try again.',
+    }
   }
   revalidatePath('/menu')
   return { success: true }
@@ -62,7 +92,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
 
 export async function deleteMenuItem(id: string) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
   const { data, error } = await createAdminClient().from('menu_items').delete().eq('id', id).select('id').maybeSingle()
   if (error) {
     console.error('Menu delete failed:', error)
@@ -75,7 +105,7 @@ export async function deleteMenuItem(id: string) {
 
 export async function setMenuAvailability(id: string, available: boolean) {
   const actor = await getCurrentUser()
-  if (actor?.role !== 'admin') return { error: 'Only admins can manage menu items.' }
+  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
   if (typeof available !== 'boolean') return { error: 'Invalid availability.' }
   const { data, error } = await createAdminClient().from('menu_items').update({ available }).eq('id', id).select('id').maybeSingle()
   if (error) {
@@ -86,3 +116,4 @@ export async function setMenuAvailability(id: string, available: boolean) {
   revalidatePath('/menu')
   return { success: true }
 }
+
