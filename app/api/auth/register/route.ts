@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
-import { getCurrentUser } from '@/lib/current-user';
+import { getTenantActor } from '@/lib/tenant';
 import { isRole } from '@/lib/roles';
 
 const supabase = createClient(
@@ -11,8 +11,8 @@ const supabase = createClient(
 
 export async function POST(request: Request) {
   try {
-    const actor = await getCurrentUser();
-    if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const actor = await getTenantActor(['admin']);
+    if (!actor) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const { email, password, name, role } = await request.json();
 
     // Validate input
@@ -23,13 +23,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // Super admins are provisioned manually; only they may create admins.
-    if (role === 'super_admin' || (role === 'admin' && actor.role !== 'super_admin')) {
+    // Client admins can create restaurant staff only. Client owner accounts use /platform.
+    if (role !== 'cashier' && role !== 'chef') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
-    if (password.length < 8) {
+    if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72 || name.trim().length > 200 || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return NextResponse.json(
-        { error: "Password must be at least 8 characters" },
+        { error: "Enter a valid name, email, and password of 8–72 bytes" },
         { status: 400 }
       );
     }
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const { data: existingUser } = await supabase
       .from("admin_users")
       .select("id")
-      .eq("email", email)
+      .eq("email", email.trim().toLowerCase())
       .single();
 
     if (existingUser) {
@@ -60,10 +60,11 @@ export async function POST(request: Request) {
           password_hash,
           name: name.trim(),
           role,
+          restaurant_id: actor.restaurantId,
           created_at: new Date().toISOString(),
         }
       ])
-      .select()
+      .select('id')
       .single();
 
     if (error) {

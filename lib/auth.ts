@@ -26,7 +26,7 @@ export const authOptions: NextAuthOptions = {
         const { data: user, error } = await supabase
           .from("admin_users")
           .select("*")
-          .eq("email", credentials.email)
+          .eq("email", credentials.email.trim().toLowerCase())
           .single();
 
         if (error || !user || !isRole(user.role)) {
@@ -38,6 +38,18 @@ export const authOptions: NextAuthOptions = {
         
         if (!isValid) {
           return null;
+        }
+
+        // Report account restrictions only after verifying the password.
+        if (user.active === false) throw new Error('AccountDisabled');
+        if (user.role !== 'super_admin' && user.restaurant_id) {
+          const { data: restaurant, error: restaurantError } = await supabase.from('platform_restaurants').select('status, operations_enabled').eq('id', user.restaurant_id).maybeSingle();
+          if (restaurantError || !restaurant) throw new Error('WorkspaceUnavailable');
+          if (restaurant.status === 'pending') throw new Error('RestaurantPending');
+          if (restaurant.status === 'suspended') throw new Error('RestaurantSuspended');
+          if (restaurant.status !== 'active') throw new Error('WorkspaceUnavailable');
+          // An approved account can sign in while setup is pending. Page and
+          // mutation guards still block access to shared restaurant data.
         }
 
         return {

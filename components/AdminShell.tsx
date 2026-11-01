@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AdminNavbar } from '@/components/Navbar/AdminNavbar'
 import { AdminSidebar } from '@/components/Sidebar/AdminSidebar'
-import { adminNavigation, isAdminRouteActive } from '@/lib/admin-navigation'
+import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
 import type { Role } from '@/lib/roles'
 
 function subscribe(callback: () => void) {
@@ -21,7 +21,7 @@ function getSidebarCollapsed() {
   try { return localStorage.getItem('cafe-admin-sidebar') === 'collapsed' } catch { return false }
 }
 
-export function AdminShell({ children, role, siteUrl }: { children: ReactNode; role: Role; siteUrl: string }) {
+export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant' }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string }) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null)
@@ -30,7 +30,7 @@ export function AdminShell({ children, role, siteUrl }: { children: ReactNode; r
   const [overrideTheme, setOverrideTheme] = useState<'light' | 'dark' | null>(null)
   const savedTheme = useSyncExternalStore<'light' | 'dark'>(subscribe, getTheme, () => 'dark')
   const theme = overrideTheme ?? savedTheme
-  const current = adminNavigation.find(link => isAdminRouteActive(pathname, link.href))
+  const current = navigationForRole(role).find(link => isAdminRouteActive(pathname, link.href))
   const closeSidebar = useCallback(() => setMobileOpen(false), [])
 
   function toggleSidebar() {
@@ -49,13 +49,13 @@ export function AdminShell({ children, role, siteUrl }: { children: ReactNode; r
   }
   return <div className="admin-workspace" data-theme={theme} data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
     <a href="#admin-content" className="admin-skip">Skip to content</a>
-    <AdminSidebar role={role} pathname={pathname} collapsed={collapsed} mobileOpen={mobileOpen}
+    <AdminSidebar role={role} restaurantName={restaurantName} pathname={pathname} collapsed={collapsed} mobileOpen={mobileOpen}
       onClose={closeSidebar} onToggleCollapsed={toggleSidebar} />
     <div className="admin-body" inert={mobileOpen}>
-      <AdminNavbar title={current?.label ?? 'Admin'} siteUrl={siteUrl} theme={theme}
+      <AdminNavbar title={current?.label ?? 'Admin'} siteUrl={siteUrl} platform={role === 'super_admin'} theme={theme}
         mobileOpen={mobileOpen} onOpenSidebar={() => setMobileOpen(true)} onToggleTheme={toggleTheme} />
       <main id="admin-content" tabIndex={-1} className="admin-content">{children}</main>
-      <footer className="admin-footer"><span>Café · Made for the everyday details.</span><span>Staff workspace</span></footer>
+      <footer className="admin-footer"><span>{role === 'super_admin' ? 'Ordering platform · System owner' : 'Café · Made for the everyday details.'}</span><span>{role === 'super_admin' ? 'Platform workspace' : 'Restaurant workspace'}</span></footer>
     </div>
   </div>
 }

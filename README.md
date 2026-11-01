@@ -34,3 +34,22 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Subscription plan publishing
+
+Apply [the plan pricing migration](database/PLAN-PRICING-SETUP.sql) in Supabase
+before creating one-time system builds or optional maintenance/support services.
+Offers can be priced once, monthly, or yearly. Existing plans remain monthly.
+Super admins manage the public pricing catalog at `/platform/plans`, the public
+subscription contact email at `/platform/settings`, and manual shop subscriptions
+at `/platform/subscriptions`. Active plans appear on the public website's `/pricing`
+page; archived plans are hidden. Set `NEXT_PUBLIC_SITE_URL` to the public website
+origin to enable the dashboard preview link. Both apps must use the same Supabase
+project. See [the subscription setup guide](../public-website/database/SUBSCRIPTION-SETUP.md)
+for publishing and manual activation instructions.
+
+## Separate public websites
+
+`NEXT_PUBLIC_SITE_URL` points to the general service/pricing website (port 3000).
+Set `NEXT_PUBLIC_OWNER_SITE_URL` to the owner shop website (port 3003) for QR codes,
+restaurant website links, and tracking links. Rebuild the admin dashboard after
+setting it. See [website setup](../WEBSITES-SETUP.md) for the full deployment guide.

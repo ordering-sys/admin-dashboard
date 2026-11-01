@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BarChart3, ClipboardList, DollarSign, ShoppingBag, XCircle } from 'lucide-react'
-import { getCurrentUser } from '@/lib/current-user'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireRestaurantUser } from '@/lib/current-user'
+import { tenantData } from '@/lib/tenant'
 import type { Order } from '@/lib/types'
 import { ExportOrders } from './export-orders'
 import { SalesChart } from './sales-chart'
@@ -15,8 +15,9 @@ const validDate = (value: string) => datePattern.test(value) && !Number.isNaN(Da
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * dayMs).toISOString().slice(0, 10)
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
-  const actor = await getCurrentUser()
+  const actor = await requireRestaurantUser()
   if (!actor) redirect('/auth/login')
+  if (actor.role === 'super_admin') redirect('/platform')
   if (actor.role !== 'admin') redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
 
   const params = await searchParams
@@ -27,12 +28,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   let orders: Order[] = []
   let failed = false
   if (valid) {
-    const supabase = createAdminClient()
+    const db = tenantData(actor)
     const start = new Date(`${from}T00:00:00+07:00`).toISOString()
     const end = new Date(`${addDays(to, 1)}T00:00:00+07:00`).toISOString()
     // Supabase limits individual responses, so retrieve every page before calculating totals.
     for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from('orders').select('id, table_id, items, total, status, created_at').in('status', ['completed', 'cancelled']).gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999)
+      const { data, error } = await db.orders().in('status', ['completed', 'cancelled']).gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999)
       if (error) { failed = true; orders = []; break }
       orders.push(...(data ?? []) as Order[])
       if ((data?.length ?? 0) < 1000) break

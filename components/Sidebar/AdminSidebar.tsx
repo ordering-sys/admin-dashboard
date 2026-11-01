@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
-import { adminNavigation, adminNavigationGroups, isAdminRouteActive } from '@/lib/admin-navigation'
-import { canAccess, type Role } from '@/lib/roles'
+import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
+import { canAccess, homeForRole, type Role } from '@/lib/roles'
 
 type AdminSidebarProps = {
   role: Role
+  restaurantName: string
   pathname: string
   collapsed: boolean
   mobileOpen: boolean
@@ -16,10 +17,11 @@ type AdminSidebarProps = {
   onToggleCollapsed: () => void
 }
 
-export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
+export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[role]
-  const visibleLinks = adminNavigation.filter(link => canAccess(role, link.href))
+  const visibleLinks = navigationForRole(role).filter(link => canAccess(role, link.href))
+  const groups = [...new Set(visibleLinks.map(link => link.group))]
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -58,9 +60,9 @@ export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, o
     <aside ref={sidebarRef} id="admin-navigation" className={`admin-sidebar ${mobileOpen ? 'is-open' : ''}`}
       role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen ? true : undefined} aria-label="Admin navigation">
       <div className="admin-brand-row">
-        <Link href={role === 'chef' ? '/kds' : '/dashboard'} className="admin-brand" aria-label="The Bean Haven home" title="The Bean Haven home" onClick={onClose}>
+        <Link href={homeForRole(role)} className="admin-brand" aria-label={role === 'super_admin' ? 'Platform home' : `${restaurantName} home`} title={role === 'super_admin' ? 'Platform home' : `${restaurantName} home`} onClick={onClose}>
           <span className="admin-brand-icon"><Coffee size={24} aria-hidden="true" /></span>
-          <span className="admin-brand-copy"><strong>The Bean Haven</strong><small>MANAGEMENT STUDIO</small></span>
+          <span className="admin-brand-copy"><strong>{role === 'super_admin' ? 'Ordering Platform' : restaurantName}</strong><small>{role === 'super_admin' ? 'SYSTEM OWNER' : 'RESTAURANT WORKSPACE'}</small></span>
         </Link>
         <button className="admin-drawer-close admin-icon-button" aria-label="Close navigation" onClick={onClose}><X size={20} /></button>
       </div>
@@ -73,7 +75,7 @@ export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, o
         </button>
       </div>
       <nav id="admin-navigation-links" className="admin-nav" aria-label="Main navigation">
-        {adminNavigationGroups.map(group => {
+        {groups.map(group => {
           const groupLinks = visibleLinks.filter(link => link.group === group)
           if (!groupLinks.length) return null
           return <div className="admin-nav-group" key={group}>

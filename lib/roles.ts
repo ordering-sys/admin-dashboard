@@ -5,16 +5,17 @@ export function isRole(value: unknown): value is Role {
 }
 
 export function isAdmin(role: Role): boolean {
-  return role === 'super_admin' || role === 'admin'
+  return role === 'admin'
 }
 
 export function canAccess(role: Role, path: string): boolean {
-  if (path === '/reports' || path.startsWith('/reports/')) return role === 'admin'
-  if (isAdmin(role)) return true
+  if (path === '/platform' || path.startsWith('/platform/')) return role === 'super_admin'
+  if (role === 'super_admin') return false
+  if (isAdmin(role)) return ['/dashboard', '/menu', '/tables', '/kds', '/reports', '/users'].some(route => path === route || path.startsWith(`${route}/`))
   if (role === 'chef') return path === '/kds' || path.startsWith('/kds/')
   return path === '/dashboard' || path.startsWith('/dashboard/') || path === '/tables' || path.startsWith('/tables/')
 }
 
 export function homeForRole(role: Role): string {
-  return role === 'chef' ? '/kds' : '/dashboard'
+  return role === 'super_admin' ? '/platform' : role === 'chef' ? '/kds' : '/dashboard'
 }

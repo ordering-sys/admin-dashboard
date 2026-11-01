@@ -15,4 +15,4 @@ export default withAuth(
   { callbacks: { authorized: ({ token }) => !!token }, pages: { signIn: '/auth/login' } }
 )
 
-export const config = { matcher: ['/dashboard/:path*', '/tables/:path*', '/menu/:path*', '/kds/:path*', '/users/:path*'] }
+export const config = { matcher: ['/platform/:path*', '/dashboard/:path*', '/tables/:path*', '/menu/:path*', '/kds/:path*', '/reports/:path*', '/users/:path*'] }
