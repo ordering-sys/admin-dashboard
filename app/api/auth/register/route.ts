@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const { data: existingUser } = await supabase
       .from("admin_users")
       .select("id")
-      .eq("email", email)
+      .eq("email", email.trim().toLowerCase())
       .single();
 
     if (existingUser) {

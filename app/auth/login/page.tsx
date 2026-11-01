@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import { getSession } from 'next-auth/react';
 import { Coffee } from 'lucide-react';
+import { homeForRole, normalizeRole } from '@/lib/roles';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,12 +24,16 @@ export default function LoginPage() {
         redirect: false,
       });
 
-      if (result?.error) {
+      if (!result?.ok || result.error) {
         setError("Invalid email or password");
       } else {
         const session = await getSession();
-        router.push(session?.user?.role === 'chef' ? '/kds' : '/dashboard');
-        router.refresh();
+        const role = normalizeRole(session?.user?.role);
+        if (!session?.user?.id || !role) {
+          setError("Unable to confirm your session. Please sign in again.");
+          return;
+        }
+        window.location.replace(homeForRole(role));
       }
     } catch {
       setError("An error occurred. Please try again.");

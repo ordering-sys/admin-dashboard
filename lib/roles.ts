@@ -1,5 +1,10 @@
 export type Role = 'admin' | 'cashier' | 'chef'
 
+export function normalizeRole(value: unknown): Role | null {
+  if (value === 'super_admin') return 'admin'
+  return isRole(value) ? value : null
+}
+
 export function isRole(value: unknown): value is Role {
   return value === 'admin' || value === 'cashier' || value === 'chef'
 }

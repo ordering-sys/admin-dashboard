@@ -2,13 +2,14 @@
 
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
-import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { adminNavigation, adminNavigationGroups, isAdminRouteActive } from '@/lib/admin-navigation'
 import { canAccess, type Role } from '@/lib/roles'
 
 type AdminSidebarProps = {
   role: Role
+  accountRole: Role | 'super_admin'
   pathname: string
   collapsed: boolean
   mobileOpen: boolean
@@ -16,9 +17,10 @@ type AdminSidebarProps = {
   onToggleCollapsed: () => void
 }
 
-export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
+export function AdminSidebar({ role, accountRole, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const visibleLinks = adminNavigation.filter(link => canAccess(role, link.href))
+  const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[accountRole]
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -90,6 +92,11 @@ export function AdminSidebar({ role, pathname, collapsed, mobileOpen, onClose, o
         })}
       </nav>
       <div className="admin-sidebar-bottom">
+        <div className="admin-sidebar-role" title={`Signed in as ${roleLabel}`}>
+          <ShieldCheck size={18} aria-hidden="true" />
+          <span className="admin-sidebar-role-copy" aria-hidden="true"><small>Signed in as</small><strong>{roleLabel}</strong></span>
+          <span className="sr-only">Signed in as {roleLabel}</span>
+        </div>
         <LogoutButton />
       </div>
     </aside>

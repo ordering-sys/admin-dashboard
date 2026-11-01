@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/current-user";
+import { homeForRole } from "@/lib/roles";
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
+  const user = await getCurrentUser();
   
-  if (session) {
-    redirect("/dashboard");
+  if (user) {
+    redirect(homeForRole(user.role));
   } else {
     redirect("/auth/login");
   }
