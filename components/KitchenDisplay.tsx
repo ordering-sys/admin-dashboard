@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { listKitchenOrders } from '@/app/actions/kitchen'
+import { advanceOrderStatus } from '@/app/actions/order'
 import {
   Bell,
   BellOff,
@@ -15,14 +16,12 @@ import {
   ACTIVE_ORDER_STATUSES,
   KDS_STATUS_LABELS,
   formatElapsed,
-  nextOrderStatus,
   type ActiveOrderStatus,
   type Order,
 } from '@/lib/kds/helpers'
 import { playNewOrderChime } from '@/lib/kds/sound'
 
 type KitchenDisplayProps = {
-  supabase: SupabaseClient
   variant?: 'kitchen' | 'embedded'
 }
 
@@ -38,16 +37,21 @@ const ACTION_LABELS: Record<ActiveOrderStatus, string> = {
   ready: 'Complete order',
 }
 
+const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
+
 export function KitchenDisplay({
-  supabase,
   variant = 'kitchen',
 }: KitchenDisplayProps) {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [clock, setClock] = useState(() => new Date())
   const knownPendingRef = useRef<Set<string>>(new Set())
+  const hasLoadedRef = useRef(false)
+  const soundEnabledRef = useRef(soundEnabled)
+  const requestRef = useRef(0)
   const isKitchen = variant === 'kitchen'
 
   const grouped = useMemo(() => {
@@ -71,84 +75,49 @@ export function KitchenDisplay({
   }, [orders])
 
   const loadOrders = useCallback(async () => {
+    const request = ++requestRef.current
     try {
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .in('status', ACTIVE_ORDER_STATUSES)
-        .order('created_at', { ascending: true })
-
+      const { data, error } = await listKitchenOrders()
+      if (request !== requestRef.current) return
       if (error) throw error
       const list = (data ?? []) as Order[]
+      const newPending = list.filter(order => order.status === 'pending' && !knownPendingRef.current.has(order.id))
+      if (hasLoadedRef.current && newPending.length && soundEnabledRef.current) playNewOrderChime()
+      hasLoadedRef.current = true
+      setLoadError('')
       setOrders(list)
       knownPendingRef.current = new Set(
         list.filter((o) => o.status === 'pending').map((o) => o.id)
       )
     } catch (err) {
+      if (request !== requestRef.current) return
       console.error('Failed to load kitchen orders:', err)
+      setOrders([])
+      knownPendingRef.current.clear()
+      setLoadError('Unable to load orders. Check your restaurant access and try again.')
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
-  }, [supabase])
+  }, [])
 
   useEffect(() => {
-    // Fetch the initial queue when the client becomes available.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadOrders()
+    // NextAuth sessions are verified on the server for every refresh. The browser
+    // does not subscribe to a shared Supabase channel or receive database grants.
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      await loadOrders()
+      if (!stopped) timer = setTimeout(poll, 4000)
+    }
+    void poll()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      requestRef.current++
+    }
   }, [loadOrders])
 
-  useEffect(() => {
-    const channel = supabase
-      .channel('kitchen_orders')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'orders' },
-        (payload) => {
-          const order = payload.new as Order
-          if (!ACTIVE_ORDER_STATUSES.includes(order.status as ActiveOrderStatus)) {
-            return
-          }
-          setOrders((prev) => {
-            if (prev.some((o) => o.id === order.id)) return prev
-            return [...prev, order]
-          })
-          if (order.status === 'pending' && !knownPendingRef.current.has(order.id)) {
-            knownPendingRef.current.add(order.id)
-            if (soundEnabled) playNewOrderChime()
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders' },
-        (payload) => {
-          const order = payload.new as Order
-          if (
-            order.status === 'completed' ||
-            order.status === 'cancelled'
-          ) {
-            setOrders((prev) => prev.filter((o) => o.id !== order.id))
-            knownPendingRef.current.delete(order.id)
-            return
-          }
-          if (!ACTIVE_ORDER_STATUSES.includes(order.status as ActiveOrderStatus)) {
-            return
-          }
-          setOrders((prev) => {
-            const idx = prev.findIndex((o) => o.id === order.id)
-            if (idx === -1) return [...prev, order]
-            const next = [...prev]
-            next[idx] = order
-            return next
-          })
-        }
-      )
-      .subscribe()
-
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [supabase, soundEnabled])
+  useEffect(() => { soundEnabledRef.current = soundEnabled }, [soundEnabled])
 
   useEffect(() => {
     const id = window.setInterval(() => setClock(new Date()), 30_000)
@@ -159,24 +128,13 @@ export function KitchenDisplay({
     if (!ACTIVE_ORDER_STATUSES.includes(order.status as ActiveOrderStatus)) {
       return
     }
-    const next = nextOrderStatus(order.status as ActiveOrderStatus)
     setUpdatingId(order.id)
     try {
-      const { error } = await supabase
-        .from('orders')
-        .update({ status: next, updated_at: new Date().toISOString() })
-        .eq('id', order.id)
+      const result = await advanceOrderStatus(order.id)
+      if (!result.success) throw new Error(result.error)
+      // Refresh the authoritative queue in case another cook advanced this ticket.
+      await loadOrders()
 
-      if (error) throw error
-
-      if (next === 'completed') {
-        setOrders((prev) => prev.filter((o) => o.id !== order.id))
-        knownPendingRef.current.delete(order.id)
-      } else {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === order.id ? { ...o, status: next } : o))
-        )
-      }
     } catch (err) {
       console.error('Failed to update order status:', err)
       alert('Could not update order. Please try again.')
@@ -189,13 +147,13 @@ export function KitchenDisplay({
     const lines = order.items
       .map(
         (item) =>
-          `<tr><td>${item.quantity}x</td><td>${item.name_en}<br/><small>${item.name_km}</small></td><td>${item.sugar_level != null ? `Sugar: ${item.sugar_level}%<br/>` : ''}${item.notes ?? ''}</td></tr>`
+          `<tr><td>${escapeHtml(item.quantity)}x</td><td>${escapeHtml(item.name_en)}<br/><small>${escapeHtml(item.name_km)}</small></td><td>${item.sugar_level != null ? `Sugar: ${escapeHtml(item.sugar_level)}%<br/>` : ''}${escapeHtml(item.notes)}</td></tr>`
       )
       .join('')
-    const html = `<!DOCTYPE html><html><head><title>Order ${order.id.slice(0, 8)}</title>
+    const html = `<!DOCTYPE html><html><head><title>Order ${escapeHtml(order.id.slice(0, 8))}</title>
       <style>body{font-family:sans-serif;padding:16px}h1{font-size:18px}table{width:100%;border-collapse:collapse}td{padding:4px 8px;border-bottom:1px solid #ddd}</style>
       </head><body>
-      <h1>Table ${order.table_id} · #${order.id.slice(0, 8)}</h1>
+      <h1>Table ${escapeHtml(order.table_id)} · #${escapeHtml(order.id.slice(0, 8))}</h1>
       <p>${new Date(order.created_at).toLocaleString()}</p>
       <table><thead><tr><th>Qty</th><th>Item</th><th>Notes</th></tr></thead><tbody>${lines}</tbody></table>
       <p><strong>Total: $${order.total.toFixed(2)}</strong></p>
@@ -229,6 +187,7 @@ export function KitchenDisplay({
         </header>
 
         <main className="mt-6">
+          {loadError && <p role="alert" className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-500">{loadError}</p>}
           {loading && orders.length === 0 ? <p role="status" className={`py-10 text-center ${muted}`}>Loading orders?</p> : (
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
               {ACTIVE_ORDER_STATUSES.map((status) => (

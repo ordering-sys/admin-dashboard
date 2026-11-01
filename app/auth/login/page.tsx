@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { signIn } from "next-auth/react";
+<<<<<<< HEAD
 import { getSession } from 'next-auth/react';
+=======
+import { useRouter } from "next/navigation";
+>>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
 import { Coffee } from 'lucide-react';
 import { homeForRole, normalizeRole } from '@/lib/roles';
 
@@ -24,6 +28,7 @@ export default function LoginPage() {
         redirect: false,
       });
 
+<<<<<<< HEAD
       if (!result?.ok || result.error) {
         setError("Invalid email or password");
       } else {
@@ -34,6 +39,19 @@ export default function LoginPage() {
           return;
         }
         window.location.replace(homeForRole(role));
+=======
+      if (result?.error || !result?.ok) {
+        const errors: Record<string, string> = {
+          AccountDisabled: 'Your account is disabled. Contact the platform owner.',
+          RestaurantPending: 'Your restaurant is awaiting approval. Contact the platform owner.',
+          RestaurantSuspended: 'Your restaurant access is suspended. Contact the platform owner.',
+          WorkspaceUnavailable: 'Your restaurant workspace is unavailable. Please contact the platform owner.',
+        };
+        setError(errors[result?.error ?? ''] ?? 'Invalid email or password');
+      } else {
+        router.replace('/');
+        router.refresh();
+>>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
       }
     } catch {
       setError("An error occurred. Please try again.");

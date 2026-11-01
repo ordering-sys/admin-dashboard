@@ -1,0 +1,69 @@
+'use server'
+
+import bcrypt from 'bcryptjs'
+import { revalidatePath } from 'next/cache'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requirePlatformOwner, isPlatformSection, platformSections, type Field } from '@/lib/platform'
+import type { FormState } from '@/lib/platform-schema'
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function savePlatformRecord(section: string, id: string | null, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  if (!isPlatformSection(section) || (id !== null && !uuid.test(id))) return { error: 'Invalid record.' }
+  const config = platformSections[section]
+  const data: Record<string, string | number> = {}
+  for (const field of config.fields as Field[]) {
+    const raw = form.get(field.name)
+    if (typeof raw !== 'string') return { error: `Enter ${field.label.toLowerCase()}.` }
+    const value = raw.trim()
+    if ((field.required && !value) || value.length > (field.type === 'textarea' ? 4000 : 200)) return { error: `Check ${field.label.toLowerCase()}.` }
+    if (field.options && !field.options.includes(value)) return { error: `Choose a valid ${field.label.toLowerCase()}.` }
+    if (field.source && !uuid.test(value)) return { error: `Choose a valid ${field.label.toLowerCase()}.` }
+    if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return { error: 'Enter a valid email address.' }
+    if (field.type === 'date' && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) return { error: 'Enter a valid date.' }
+    if (field.type === 'number') {
+      const number = Number(value)
+      const money = field.name === 'monthly_price' || field.name === 'price'
+      if (!value || !Number.isFinite(number) || number < (field.min ?? 0) || number > (field.max ?? 1000000) || (!money && !Number.isInteger(number)) || (money && Math.abs(number * 100 - Math.round(number * 100)) > 0.000001)) return { error: `Check ${field.label.toLowerCase()}.` }
+      data[field.name] = number
+    } else data[field.name] = value
+  }
+  const db = createAdminClient()
+  if (section === 'subscriptions') {
+    const { data: plan, error: planError } = await db.from('platform_plans').select('offering_type, billing_interval').eq('id', data.plan_id).maybeSingle()
+    if (planError || !plan) return { error: 'Could not verify the plan. Apply the plan pricing database update and try again.' }
+    if (plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: 'This subscription form is for recurring system plans. Agree and invoice one-time builds and optional services separately.' }
+  }
+  const { error } = section === 'plans'
+    ? await db.rpc('platform_save_priced_plan', { p_id: id, p_data: data, p_actor: actor.id })
+    : await db.rpc('platform_write', { p_entity: section, p_id: id, p_data: data, p_actor: actor.id })
+  if (error && section === 'plans') return { error: 'Could not save the offer. Apply database/PLAN-PRICING-SETUP.sql in Supabase. If this plan is already assigned, create a new offer to change its payment frequency or type.' }
+  if (error) return { error: 'Could not save. Check database setup, linked records, and duplicate subscriptions.' }
+  revalidatePath('/platform', 'layout')
+  return { success: 'Changes saved.' }
+}
+
+export async function createClientAdmin(_state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const name = String(form.get('name') ?? '').trim()
+  const email = String(form.get('email') ?? '').trim().toLowerCase()
+  const password = String(form.get('password') ?? '')
+  const restaurantId = String(form.get('restaurant_id') ?? '')
+  if (!name || name.length > 200 || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72 || !uuid.test(restaurantId)) return { error: 'Enter a name, valid email, restaurant, and password of 8–72 bytes.' }
+  const password_hash = await bcrypt.hash(password, 10)
+  const { error } = await createAdminClient().rpc('platform_write', { p_entity: 'accounts', p_id: null, p_actor: actor.id, p_data: { name, email, password_hash, role: 'admin', restaurant_id: restaurantId, active: true } })
+  if (error) return { error: 'Could not create client admin. Check database setup, restaurant, and whether the email is already in use.' }
+  revalidatePath('/platform', 'layout')
+  return { success: 'Client admin created. Share their credentials securely.' }
+}
+
+export async function setClientAdminAccess(id: string, active: boolean, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(id) || !reason || reason.length > 200) return { error: 'Enter an access-change reason (up to 200 characters).' }
+  const { error } = await createAdminClient().rpc('platform_write', { p_entity: 'accounts', p_id: id, p_actor: actor.id, p_data: { active }, p_reason: reason })
+  if (error) return { error: 'Could not change account access.' }
+  revalidatePath('/platform', 'layout')
+  return { success: 'Account access updated.' }
+}

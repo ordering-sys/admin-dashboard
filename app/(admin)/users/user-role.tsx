@@ -26,5 +26,5 @@ export function UserRole({ id, role }: { id: string; role: Role }) {
     } finally { setBusy(false) }
   }
 
-  return <div className="grid justify-items-end gap-1"><label className="sr-only" htmlFor={`role-${id}`}>Change role</label><select id={`role-${id}`} value={value} disabled={busy} onChange={event => update(event.target.value as Role)} className="max-w-28 rounded-lg border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-2 py-2 text-xs text-[var(--text-primary)]"><option value="admin">Admin</option><option value="cashier">Cashier</option><option value="chef">Chef</option></select>{message && <span role="status" className="text-right text-xs text-[var(--text-secondary)]">{message}</span>}</div>
+  return <div className="grid justify-items-end gap-1"><label className="sr-only" htmlFor={`role-${id}`}>Change role</label><select id={`role-${id}`} value={value} disabled={busy} onChange={event => update(event.target.value as Role)} className="max-w-28 rounded-lg border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-2 py-2 text-xs text-[var(--text-primary)]"><option value="cashier">Cashier</option><option value="chef">Chef</option></select>{message && <span role="status" className="text-right text-xs text-[var(--text-secondary)]">{message}</span>}</div>
 }

@@ -1,10 +1,17 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+<<<<<<< HEAD
 import { ChartNoAxesCombined, CircleCheck, ReceiptText, Wallet } from 'lucide-react'
 import { getCurrentUser } from '@/lib/current-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { reportDate, summarizeOrders, type ReportOrder } from '@/lib/reports'
 import { ORDER_STATUS_LABELS } from '@/lib/types'
+=======
+import { BarChart3, ClipboardList, DollarSign, ShoppingBag, XCircle } from 'lucide-react'
+import { requireRestaurantUser } from '@/lib/current-user'
+import { tenantData } from '@/lib/tenant'
+import type { Order } from '@/lib/types'
+>>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
 import { ExportOrders } from './export-orders'
 import { ReportChart } from '@/components/Reports/ReportChart'
 import { isAdmin } from '@/lib/roles'
@@ -12,10 +19,19 @@ import { isAdmin } from '@/lib/roles'
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value)
 const panel = 'rounded-2xl border border-[var(--bg-border)] bg-[var(--bg-card)] p-5 sm:p-6'
 
+<<<<<<< HEAD
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
   const actor = await getCurrentUser()
   if (!actor) redirect('/auth/login')
   if (!isAdmin(actor.role)) redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
+=======
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+  const actor = await requireRestaurantUser()
+  if (!actor) redirect('/auth/login')
+  if (actor.role === 'super_admin') redirect('/platform')
+  if (actor.role !== 'admin') redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
+
+>>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
   const params = await searchParams
   let days = ['7', '30', '90'].includes(params.days ?? '') ? Number(params.days) : 7
   const today = reportDate(new Date())
@@ -36,6 +52,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const endDate = reportDate(new Date(end.getTime() - 1))
   const orders: (ReportOrder & { table_id: string })[] = []
   let failed = false
+<<<<<<< HEAD
   const supabase = createAdminClient()
   // Paginate to avoid Supabase's default row limit silently truncating reports.
   for (let offset = 0; ; offset += 1000) {
@@ -47,6 +64,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     if (error) { failed = true; break }
     orders.push(...(data as (ReportOrder & { table_id: string })[]))
     if (data.length < 1000) break
+=======
+  if (valid) {
+    const db = tenantData(actor)
+    const start = new Date(`${from}T00:00:00+07:00`).toISOString()
+    const end = new Date(`${addDays(to, 1)}T00:00:00+07:00`).toISOString()
+    // Supabase limits individual responses, so retrieve every page before calculating totals.
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await db.orders().in('status', ['completed', 'cancelled']).gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999)
+      if (error) { failed = true; orders = []; break }
+      orders.push(...(data ?? []) as Order[])
+      if ((data?.length ?? 0) < 1000) break
+    }
+>>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
   }
   const summary = summarizeOrders(orders, startDate, days)
   const maxValue = Math.max(...summary.daily.map(day => day.value), 1)

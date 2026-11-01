@@ -2,13 +2,18 @@
 
 import { isSugarSchemaUnavailable, parseSugarSettings } from '@/lib/sugar'
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/current-user'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { getTenantActor, tenantData } from '@/lib/tenant'
 import { uploadMenuImage, discardMenuImage } from '@/lib/r2'
 
 export async function saveMenuItem(id: string | null, form: FormData) {
-  const actor = await getCurrentUser()
-  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { error: 'Only restaurant admins can manage menu items.' }
+  const db = tenantData(actor)
+  if (id !== null) {
+    if (typeof id !== 'string' || !id) return { error: 'Invalid menu item.' }
+    const { data, error } = await db.legacyMenu().eq('id', id).maybeSingle()
+    if (error || !data) return { error: 'Menu item not found.' }
+  }
 
   const name_en = String(form.get('name_en') ?? '').trim()
   const name_km = String(form.get('name_km') ?? '').trim()
@@ -47,9 +52,8 @@ export async function saveMenuItem(id: string | null, form: FormData) {
     }
   }
   const values = { ...sugar, name_en, name_km, category, description, image_url, price, available: form.get('available') === 'on' }
-  const db = createAdminClient()
   try {
-    const query = id ? db.from('menu_items').update(values).eq('id', id) : db.from('menu_items').insert(values)
+    const query = id ? db.updateMenu(id, values) : db.insertMenu(values)
     let { data, error } = await query.select('id').maybeSingle()
     if (isSugarSchemaUnavailable(error)) {
       if (sugar.sugar_levels.length) {
@@ -61,7 +65,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
       const legacyValues = Object.fromEntries(Object.entries(values).filter(([key]) =>
         key !== 'sugar_levels' && key !== 'default_sugar_level'
       ))
-      const fallbackQuery = id ? db.from('menu_items').update(legacyValues).eq('id', id) : db.from('menu_items').insert(legacyValues)
+      const fallbackQuery = id ? db.updateMenu(id, legacyValues) : db.insertMenu(legacyValues)
       const fallbackResult = await fallbackQuery.select('id').maybeSingle()
       data = fallbackResult.data
       error = fallbackResult.error
@@ -91,9 +95,10 @@ export async function saveMenuItem(id: string | null, form: FormData) {
 }
 
 export async function deleteMenuItem(id: string) {
-  const actor = await getCurrentUser()
-  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
-  const { data, error } = await createAdminClient().from('menu_items').delete().eq('id', id).select('id').maybeSingle()
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { error: 'Only restaurant admins can manage menu items.' }
+  if (typeof id !== 'string' || !id) return { error: 'Invalid menu item.' }
+  const { data, error } = await tenantData(actor).deleteMenu(id).select('id').maybeSingle()
   if (error) {
     console.error('Menu delete failed:', error)
     return { error: 'Could not delete this item. If it is used by orders, mark it unavailable instead.' }
@@ -104,10 +109,11 @@ export async function deleteMenuItem(id: string) {
 }
 
 export async function setMenuAvailability(id: string, available: boolean) {
-  const actor = await getCurrentUser()
-  if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return { error: 'Only admins can manage menu items.' }
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { error: 'Only restaurant admins can manage menu items.' }
+  if (typeof id !== 'string' || !id) return { error: 'Invalid menu item.' }
   if (typeof available !== 'boolean') return { error: 'Invalid availability.' }
-  const { data, error } = await createAdminClient().from('menu_items').update({ available }).eq('id', id).select('id').maybeSingle()
+  const { data, error } = await tenantData(actor).updateMenu(id, { available }).select('id').maybeSingle()
   if (error) {
     console.error('Menu availability update failed:', error)
     return { error: 'Could not update availability. Please try again.' }

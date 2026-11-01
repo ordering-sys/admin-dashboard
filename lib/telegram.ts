@@ -1,3 +1,6 @@
+import 'server-only'
+import { createAdminClient } from '@/lib/supabase/admin'
+
 /** All chats that should receive alerts (deduplicated). */
 export function getTelegramAlertChatIds(): string[] {
   const ids = [
@@ -51,5 +54,18 @@ export async function sendTelegram(message: string) {
     )
   } catch (error) {
     console.error('Telegram send failed:', error)
+  }
+}
+
+/** Tenant operations never fall back to the shared environment chat IDs. */
+export async function sendRestaurantTelegram(restaurantId: string, message: string) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  if (!botToken) return
+  try {
+    const { data, error } = await createAdminClient().from('platform_restaurants').select('telegram_chat_id').eq('id', restaurantId).maybeSingle()
+    if (error || !data?.telegram_chat_id) return
+    await sendTelegramToChat(botToken, String(data.telegram_chat_id), message)
+  } catch {
+    console.error('Restaurant order notification could not be delivered.')
   }
 }

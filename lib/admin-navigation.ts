@@ -1,4 +1,19 @@
-import { ChartNoAxesCombined, ChefHat, LayoutDashboard, QrCode, Users, Utensils } from 'lucide-react'
+import { BarChart3, ChefHat, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings } from 'lucide-react'
+import type { Role } from '@/lib/roles'
+
+export const platformNavigation = [
+  { href: '/platform', label: 'Platform overview', description: 'Clients, subscriptions & activity', group: 'Platform', icon: LayoutDashboard },
+  { href: '/platform/clients', label: 'Clients & restaurants', description: 'Client accounts & access', group: 'Platform', icon: Building2 },
+  { href: '/platform/subscriptions', label: 'Subscriptions & billing', description: 'Plans, trials & billing records', group: 'Business', icon: CreditCard },
+  { href: '/platform/plans', label: 'Plans & services', description: 'System builds, pricing & add-ons', group: 'Business', icon: Layers },
+  { href: '/platform/support', label: 'Support', description: 'Client requests & resolutions', group: 'Management', icon: LifeBuoy },
+  { href: '/platform/audit', label: 'Audit logs', description: 'Platform changes & actors', group: 'Management', icon: ScrollText },
+  { href: '/platform/settings', label: 'System settings', description: 'Platform identity & defaults', group: 'Management', icon: Settings },
+]
+
+export function navigationForRole(role: Role) {
+  return role === 'super_admin' ? platformNavigation : adminNavigation
+}
 
 export const adminNavigation = [
   { href: '/dashboard', label: 'Overview', description: 'Your café at a glance', group: 'Workspace', icon: LayoutDashboard },
@@ -12,5 +27,6 @@ export const adminNavigation = [
 export const adminNavigationGroups = ['Workspace', 'Operations', 'Management'] as const
 
 export function isAdminRouteActive(pathname: string, href: string) {
+  if (href === '/platform') return pathname === href
   return pathname === href || pathname.startsWith(`${href}/`)
 }
