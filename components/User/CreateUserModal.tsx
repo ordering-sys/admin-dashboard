@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, UserPlus, X } from 'lucide-react'
 import { CreateUserForm } from './CreateUserForm'
 
-export function CreateUserModal() {
+export function CreateUserModal({ canCreateAdmin = false }: { canCreateAdmin?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -37,7 +37,7 @@ export function CreateUserModal() {
     <dialog ref={dialog} aria-labelledby="create-user-heading" aria-describedby="create-user-description" onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close() } }} className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-[var(--bg-border)] bg-[var(--bg-card)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm">
       {open && <div className="relative">
         <button type="button" aria-label="Close create team member dialog" disabled={busy} onClick={close} className="absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-xl text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)]"><X size={20} aria-hidden="true" /></button>
-        <CreateUserForm onBusyChange={setBusy} onCancel={close} onCreated={() => { setCreated(true); setOpen(false) }} />
+        <CreateUserForm canCreateAdmin={canCreateAdmin} onBusyChange={setBusy} onCancel={close} onCreated={() => { setCreated(true); setOpen(false) }} />
       </div>}
     </dialog>
   </div>

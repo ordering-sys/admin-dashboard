@@ -199,6 +199,7 @@ input, select, textarea {
   .admin-workspace[data-sidebar='collapsed'] .admin-store-card { padding: 12px 0; justify-content: center; }
   .admin-workspace[data-sidebar='collapsed'] .admin-profile { padding: 10px 0 0; margin-top: 14px; justify-content: center; background: transparent; border: 0; border-top: 1px solid var(--bg-border); border-radius: 0; }
   .admin-workspace[data-sidebar='collapsed'] .admin-profile > button { margin-left: 0; }
+  .admin-workspace[data-sidebar='collapsed'] .admin-sidebar-role { justify-content: center; padding-inline: 0; }
   .admin-workspace[data-sidebar='collapsed'] .admin-logout-button { justify-content: center; padding-inline: 0; }
   .admin-workspace[data-sidebar='collapsed'] .admin-logout-button span { display: none; }
   .admin-workspace[data-sidebar='collapsed'] .admin-sidebar-role { justify-content: center; padding-inline: 0; }

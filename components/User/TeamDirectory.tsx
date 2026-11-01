@@ -2,17 +2,19 @@
 
 import { useState } from 'react'
 import { ChefHat, Search, ShieldCheck, Users, WalletCards } from 'lucide-react'
-import { normalizeRole } from '@/lib/roles'
+import { isRole, normalizeRole } from '@/lib/roles'
+import { UserRole } from '@/app/(admin)/users/user-role'
 
 type Member = { id: string; name: string | null; email: string; role: string }
 const roles = ['all', 'admin', 'cashier', 'chef'] as const
 const details = {
+  super_admin: { label: 'Super admin', icon: ShieldCheck, color: 'var(--primary)', access: 'Full workspace & role management' },
   admin: { label: 'Admin', icon: ShieldCheck, color: 'var(--primary)', access: 'Full workspace access' },
   cashier: { label: 'Cashier', icon: WalletCards, color: 'var(--info)', access: 'Orders and tables' },
   chef: { label: 'Chef', icon: ChefHat, color: 'var(--fresh)', access: 'Kitchen display' },
 }
 
-export function TeamDirectory({ users, currentUserId }: { users: Member[]; currentUserId: string }) {
+export function TeamDirectory({ users, currentUserId, canManageRoles = false }: { users: Member[]; currentUserId: string; canManageRoles?: boolean }) {
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<string>('all')
   const filtered = users.filter(user => (role === 'all' || normalizeRole(user.role) === role) && `${user.name ?? ''} ${user.email}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -42,6 +44,7 @@ export function TeamDirectory({ users, currentUserId }: { users: Member[]; curre
             <p className="mt-1 break-all text-xs text-[var(--text-secondary)]">{user.email}</p>
           </div>
           <div className="ml-14 shrink-0 sm:ml-0 sm:text-right">
+            {canManageRoles && user.role !== 'super_admin' && isRole(user.role) && <UserRole id={user.id} role={user.role} />}
             <span style={{ color: info?.color }} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium"><Icon size={13} aria-hidden="true" />{user.role === 'super_admin' ? 'Super admin' : info?.label ?? 'Unknown role'}</span>
             <p className="mt-1.5 hidden text-[11px] text-[var(--text-secondary)] sm:block">{info?.access ?? 'Contact an administrator'}</p>
           </div>

@@ -20,32 +20,16 @@ import {
   type Order,
 } from '@/lib/kds/helpers'
 import { playNewOrderChime } from '@/lib/kds/sound'
-import { advanceOrderStatus } from '@/app/actions/order'
 
 type KitchenDisplayProps = {
   supabase: SupabaseClient
   variant?: 'kitchen' | 'embedded'
 }
 
-const COLUMN_STYLES: Record<
-  ActiveOrderStatus,
-  { header: string; ring: string; badge: string }
-> = {
-  pending: {
-    header: 'bg-blue-600',
-    ring: 'ring-blue-500/40',
-    badge: 'bg-blue-100 text-blue-800',
-  },
-  preparing: {
-    header: 'bg-amber-500',
-    ring: 'ring-amber-500/40',
-    badge: 'bg-amber-100 text-amber-900',
-  },
-  ready: {
-    header: 'bg-emerald-600',
-    ring: 'ring-emerald-500/40',
-    badge: 'bg-emerald-100 text-emerald-900',
-  },
+const COLUMN_STYLES: Record<ActiveOrderStatus, { dot: string; badge: string; action: string }> = {
+  pending: { dot: 'bg-blue-400', badge: 'bg-blue-500/15 text-blue-400', action: 'bg-blue-600 hover:bg-blue-500' },
+  preparing: { dot: 'bg-amber-400', badge: 'bg-amber-500/15 text-amber-500', action: 'bg-amber-500 hover:bg-amber-400' },
+  ready: { dot: 'bg-emerald-400', badge: 'bg-emerald-500/15 text-emerald-500', action: 'bg-emerald-600 hover:bg-emerald-500' },
 }
 
 const ACTION_LABELS: Record<ActiveOrderStatus, string> = {
@@ -108,6 +92,8 @@ export function KitchenDisplay({
   }, [supabase])
 
   useEffect(() => {
+    // Fetch the initial queue when the client becomes available.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadOrders()
   }, [loadOrders])
 
@@ -222,152 +208,46 @@ export function KitchenDisplay({
     win.print()
   }
 
-  const shellClass = isKitchen
-    ? 'min-h-screen bg-slate-950 text-slate-100'
-    : 'min-h-[70vh] text-gray-900'
+  const surface = isKitchen ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-[var(--bg-border)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+  const muted = isKitchen ? 'text-slate-400' : 'text-[var(--text-secondary)]'
+  const control = isKitchen ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-[var(--bg-border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
 
   return (
-    <div className={shellClass}>
-      <header
-        className={
-          isKitchen
-            ? 'border-b border-slate-800 bg-slate-900/80 px-4 py-4 sm:px-6'
-            : 'mb-6'
-        }
-      >
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <ChefHat
-              className={`h-8 w-8 ${isKitchen ? 'text-amber-400' : 'text-amber-700'}`}
-            />
-            <div>
-              <h1
-                className={`text-2xl font-bold ${isKitchen ? 'text-white' : 'text-gray-900'}`}
-              >
-                Kitchen Display
-              </h1>
-              <p
-                className={`text-sm ${isKitchen ? 'text-slate-400' : 'text-gray-500'}`}
-              >
-                Real-time order queue · {orders.length} active
-              </p>
-            </div>
+    <div className={isKitchen ? 'min-h-screen bg-slate-950 p-4 text-slate-100 sm:p-6' : 'text-[var(--text-primary)]'}>
+      <div className="mx-auto max-w-[1600px]">
+        <header className={`flex flex-wrap items-center justify-between gap-5 rounded-2xl border p-5 sm:p-6 ${surface}`}>
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-500"><ChefHat size={24} aria-hidden="true" /></span>
+            <div><p className="text-[10px] font-bold tracking-[0.14em] text-amber-500">LIVE ORDER QUEUE</p><h1 className="mt-1 text-2xl font-semibold">Kitchen display</h1><p className={`mt-1 text-sm ${muted}`}>{orders.length} active {orders.length === 1 ? 'order' : 'orders'}</p></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                isKitchen ? 'bg-slate-800 text-slate-300' : 'bg-gray-100 text-gray-600'
-              }`}
-            >
-              <Clock className="h-4 w-4" />
-              {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((v) => !v)}
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                isKitchen
-                  ? 'bg-slate-800 hover:bg-slate-700'
-                  : 'bg-gray-100 hover:bg-gray-200'
-              }`}
-            >
-              {soundEnabled ? (
-                <Bell className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <BellOff className="h-4 w-4 text-slate-500" />
-              )}
-              Sound {soundEnabled ? 'on' : 'off'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (soundEnabled) playNewOrderChime()
-              }}
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                isKitchen ? 'bg-slate-800 hover:bg-slate-700' : 'bg-gray-100 hover:bg-gray-200'
-              }`}
-              title="Test notification sound"
-            >
-              <Volume2 className="h-4 w-4" />
-              Test
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadOrders()}
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-                isKitchen
-                  ? 'bg-amber-600 text-white hover:bg-amber-500'
-                  : 'bg-amber-600 text-white hover:bg-amber-700'
-              }`}
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
+            <span className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm ${control}`}><Clock size={16} aria-hidden="true" />{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <button type="button" onClick={() => setSoundEnabled((v) => !v)} aria-pressed={soundEnabled} className={`inline-flex items-center gap-2 rounded-lg border px-3 text-sm font-medium ${control}`}>{soundEnabled ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />} Sound {soundEnabled ? 'on' : 'off'}</button>
+            <button type="button" onClick={() => { if (soundEnabled) playNewOrderChime() }} disabled={!soundEnabled} className={`inline-flex items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-50 ${control}`} title="Test notification sound"><Volume2 size={16} aria-hidden="true" /> Test</button>
+            <button type="button" onClick={() => void loadOrders()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-400"><RefreshCw size={16} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" /> Refresh</button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-[1600px] p-4 sm:p-6">
-        {loading && orders.length === 0 ? (
-          <p className={isKitchen ? 'text-slate-400' : 'text-gray-500'}>
-            Loading orders…
-          </p>
-        ) : orders.length === 0 ? (
-          <div
-            className={`rounded-2xl border-2 border-dashed p-12 text-center ${
-              isKitchen
-                ? 'border-slate-700 text-slate-400'
-                : 'border-gray-200 text-gray-500'
-            }`}
-          >
-            <ChefHat className="mx-auto mb-4 h-12 w-12 opacity-40" />
-            <p className="text-lg font-medium">No active orders</p>
-            <p className="text-sm">New customer orders will appear here automatically.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {ACTIVE_ORDER_STATUSES.map((status) => (
-              <section key={status} className="flex min-h-[320px] flex-col">
-                <div
-                  className={`mb-3 flex items-center justify-between rounded-xl px-4 py-3 text-white ${COLUMN_STYLES[status].header}`}
-                >
-                  <span className="font-bold">
-                    {KDS_STATUS_LABELS[status].en} · {KDS_STATUS_LABELS[status].km}
-                  </span>
-                  <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-sm font-semibold">
-                    {grouped[status].length}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col gap-3">
-                  {grouped[status].map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      order={order}
-                      status={status}
-                      isKitchen={isKitchen}
-                      updating={updatingId === order.id}
-                      onAdvance={() => void advanceStatus(order)}
-                      onPrint={() => printTicket(order)}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-      </main>
+        <main className="mt-6">
+          {loading && orders.length === 0 ? <p role="status" className={`py-10 text-center ${muted}`}>Loading orders?</p> : (
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+              {ACTIVE_ORDER_STATUSES.map((status) => (
+                <section key={status} aria-labelledby={`kds-${status}`} className={`min-w-0 rounded-2xl border p-4 ${isKitchen ? 'border-slate-800 bg-slate-900/50' : 'border-[var(--bg-border)] bg-[var(--bg-surface)]'}`}>
+                  <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className={`size-2.5 rounded-full ${COLUMN_STYLES[status].dot}`} aria-hidden="true" /><h2 id={`kds-${status}`} className="text-sm font-semibold">{KDS_STATUS_LABELS[status].en} <span className={`ml-1 font-normal ${muted}`}>{KDS_STATUS_LABELS[status].km}</span></h2></div><span aria-label={`${grouped[status].length} orders`} className={`rounded-full px-2.5 py-1 text-xs font-bold ${COLUMN_STYLES[status].badge}`}>{grouped[status].length}</span></div>
+                  <div className="grid gap-3">
+                    {grouped[status].length === 0 ? <p className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${isKitchen ? 'border-slate-700' : 'border-[var(--bg-border)]'} ${muted}`}>No orders in this stage</p> : grouped[status].map((order) => <OrderCard key={order.id} order={order} status={status} isKitchen={isKitchen} updating={updatingId === order.id} onAdvance={() => void advanceStatus(order)} onPrint={() => printTicket(order)} />)}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   )
 }
 
-function OrderCard({
-  order,
-  status,
-  isKitchen,
-  updating,
-  onAdvance,
-  onPrint,
-}: {
+function OrderCard({ order, status, isKitchen, updating, onAdvance, onPrint }: {
   order: Order
   status: ActiveOrderStatus
   isKitchen: boolean
@@ -375,76 +255,25 @@ function OrderCard({
   onAdvance: () => void
   onPrint: () => void
 }) {
-  const [elapsed, setElapsed] = useState(() => formatElapsed(order.created_at))
+  // Recompute elapsed time whenever the board clock ticks.
+  const elapsed = formatElapsed(order.created_at)
 
-  useEffect(() => {
-    setElapsed(formatElapsed(order.created_at))
-    const id = window.setInterval(
-      () => setElapsed(formatElapsed(order.created_at)),
-      30_000
-    )
-    return () => window.clearInterval(id)
-  }, [order.created_at])
-
+  const muted = isKitchen ? 'text-slate-400' : 'text-[var(--text-secondary)]'
   return (
-    <article
-      className={`rounded-xl p-4 ring-2 ${COLUMN_STYLES[status].ring} ${
-        isKitchen ? 'bg-slate-900 shadow-lg' : 'bg-white shadow-md'
-      }`}
-    >
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div>
-          <p className="text-lg font-bold">Table {order.table_id}</p>
-          <p className={`text-xs ${isKitchen ? 'text-slate-500' : 'text-gray-500'}`}>
-            #{order.id.slice(0, 8).toUpperCase()}
-          </p>
-        </div>
-        <span
-          className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${COLUMN_STYLES[status].badge}`}
-        >
-          {elapsed}
-        </span>
+    <article className={`overflow-hidden rounded-xl border shadow-sm ${isKitchen ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-[var(--bg-border)] bg-[var(--bg-card)] text-[var(--text-primary)]'}`}>
+      <div className={`flex items-start justify-between gap-3 border-b p-4 ${isKitchen ? 'border-slate-700' : 'border-[var(--bg-border)]'}`}>
+        <div className="min-w-0"><p className="text-lg font-bold">Table {order.table_id}</p><p className={`mt-0.5 text-xs ${muted}`}>Order #{order.id.slice(0, 8).toUpperCase()}</p></div>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${COLUMN_STYLES[status].badge}`}><Clock size={13} aria-hidden="true" /><span className="sr-only">Elapsed time: </span>{elapsed}</span>
       </div>
-
-      <ul className={`mb-4 space-y-2 text-sm ${isKitchen ? 'text-slate-200' : 'text-gray-800'}`}>
-        {order.items.map((item, idx) => (
-          <li key={`${item.id}-${idx}`} className="flex justify-between gap-2">
-            <span>
-              <span className="font-bold">{item.quantity}×</span>{' '}
-              {item.name_en}
-              <span className={`block text-xs ${isKitchen ? 'text-slate-500' : 'text-gray-500'}`}>
-                {item.name_km}
-              </span>
-              {item.sugar_level != null && <span className="block text-xs font-semibold text-amber-500">Sugar / កម្រិតជាតិស្ករ: {item.sugar_level}%</span>}
-              {item.notes ? (
-                <span className="text-xs italic text-amber-500/90">Note: {item.notes}</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
+      <ul className="grid gap-3 p-4">
+        {order.items.map((item, idx) => <li key={`${item.id}-${idx}`} className="flex items-start gap-3">
+          <span className={`grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1 text-sm font-bold ${isKitchen ? 'bg-slate-700' : 'bg-[var(--bg-elevated)]'}`}>{item.quantity}?</span>
+          <div className="min-w-0 text-sm"><p className="font-semibold">{item.name_en}</p><p className={`mt-0.5 text-xs ${muted}`}>{item.name_km}</p>{item.sugar_level != null && <p className="mt-1 text-xs font-semibold text-amber-500">Sugar: {item.sugar_level}%</p>}{item.notes && <p className="mt-1 break-words text-xs font-medium text-amber-500">Note: {item.notes}</p>}</div>
+        </li>)}
       </ul>
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={updating}
-          onClick={onAdvance}
-          className="flex-1 rounded-lg bg-gradient-to-r from-amber-600 to-amber-500 py-2.5 text-sm font-bold text-slate-950 transition-colors enabled:hover:from-amber-500 enabled:hover:to-amber-400 disabled:opacity-50"
-        >
-          {updating ? 'Saving…' : ACTION_LABELS[status]}
-        </button>
-        <button
-          type="button"
-          onClick={onPrint}
-          className={`rounded-lg p-2.5 ${
-            isKitchen
-              ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              : 'border border-gray-200 text-gray-600 hover:bg-gray-50'
-          }`}
-          title="Print ticket"
-        >
-          <Printer className="h-5 w-5" />
-        </button>
+      <div className={`flex gap-2 border-t p-3 ${isKitchen ? 'border-slate-700' : 'border-[var(--bg-border)]'}`}>
+        <button type="button" disabled={updating} onClick={onAdvance} className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-bold ${status === 'preparing' ? 'text-slate-950' : 'text-white'} transition disabled:opacity-50 ${COLUMN_STYLES[status].action}`}>{updating ? 'Saving?' : ACTION_LABELS[status]}</button>
+        <button type="button" onClick={onPrint} aria-label={`Print ticket for table ${order.table_id}`} title="Print ticket" className={`grid min-h-11 min-w-11 place-items-center rounded-lg border ${isKitchen ? 'border-slate-600 text-slate-200 hover:bg-slate-700' : 'border-[var(--bg-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'}`}><Printer size={18} aria-hidden="true" /></button>
       </div>
     </article>
   )

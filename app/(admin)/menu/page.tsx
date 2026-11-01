@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation'
+﻿import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/current-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { MenuItem } from '@/lib/types'
@@ -8,7 +8,7 @@ import { isSugarSchemaUnavailable } from '@/lib/sugar'
 export default async function MenuPage() {
   const actor = await getCurrentUser()
   if (!actor) redirect('/auth/login')
-  if (actor.role !== 'admin') redirect('/dashboard')
+  if (actor.role !== 'admin' && actor.role !== 'super_admin') redirect('/dashboard')
   const db = createAdminClient()
   let sugarSetupNeeded = false
   let { data, error } = await db

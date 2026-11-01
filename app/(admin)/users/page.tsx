@@ -4,12 +4,12 @@ import { getCurrentUser } from '@/lib/current-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CreateUserModal } from '@/components/User/CreateUserModal'
 import { TeamDirectory } from '@/components/User/TeamDirectory'
-import { normalizeRole } from '@/lib/roles'
+import { isAdmin, normalizeRole } from '@/lib/roles'
 
 export default async function UsersPage() {
   const actor = await getCurrentUser()
   if (!actor) redirect('/auth/login')
-  if (actor.role !== 'admin') redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
+  if (!isAdmin(actor.role)) redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
 
   let query = createAdminClient()
     .from('admin_users')
@@ -33,7 +33,7 @@ export default async function UsersPage() {
             Manage your team and their access to the café workspace.
           </p>
         </div>
-        <CreateUserModal />
+        <CreateUserModal canCreateAdmin={actor.role === 'super_admin'} />
       </header>
 
       <dl className="grid grid-cols-3 gap-3">
@@ -62,7 +62,7 @@ export default async function UsersPage() {
           <div role="alert" className="m-5 rounded-xl border border-[color-mix(in_srgb,var(--danger)_25%,transparent)] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] p-4 text-sm text-[var(--danger)]">
             Could not load team members. Please refresh to try again.
           </div>
-        ) : <TeamDirectory users={users ?? []} currentUserId={actor.id} />}
+        ) : <TeamDirectory users={users ?? []} currentUserId={actor.id} canManageRoles={actor.role === 'super_admin'} />}
       </section>
     </div>
   )

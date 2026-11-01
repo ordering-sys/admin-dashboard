@@ -7,7 +7,7 @@ import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, UserPlus } from '
 const fieldClass = 'box-border h-12 w-full min-w-0 rounded-xl border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-3.5 py-0 text-base font-normal leading-normal text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--text-secondary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-glow)] sm:text-sm'
 const labelClass = 'flex min-w-0 flex-col items-stretch gap-2 text-xs font-medium leading-5 text-[var(--text-secondary)]'
 
-export function CreateUserForm({ onCreated, onCancel, onBusyChange }: { onCreated?: () => void; onCancel?: () => void; onBusyChange?: (busy: boolean) => void }) {
+export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, onBusyChange }: { canCreateAdmin?: boolean; onCreated?: () => void; onCancel?: () => void; onBusyChange?: (busy: boolean) => void }) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -101,7 +101,7 @@ export function CreateUserForm({ onCreated, onCancel, onBusyChange }: { onCreate
           >
             <option value="cashier">Cashier — manage orders</option>
             <option value="chef">Chef — kitchen display</option>
-            <option value="admin">Admin — full workspace access</option>
+            {canCreateAdmin && <option value="admin">Admin — full workspace access</option>}
           </select>
           <ChevronDown
             size={16}

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { getCurrentUser } from '@/lib/current-user';
@@ -12,7 +12,7 @@ const supabase = createClient(
 export async function POST(request: Request) {
   try {
     const actor = await getCurrentUser();
-    if (actor?.role !== 'admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (actor?.role !== 'admin' && actor?.role !== 'super_admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const { email, password, name, role } = await request.json();
 
     // Validate input
@@ -23,6 +23,10 @@ export async function POST(request: Request) {
       );
     }
 
+    // Super admins are provisioned manually; only they may create admins.
+    if (role === 'super_admin' || (role === 'admin' && actor.role !== 'super_admin')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     if (password.length < 8) {
       return NextResponse.json(
         { error: "Password must be at least 8 characters" },
