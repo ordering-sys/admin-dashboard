@@ -15,7 +15,7 @@ export function isAdmin(role: Role): boolean {
 export function canAccess(role: Role, path: string): boolean {
   if (path === '/platform' || path.startsWith('/platform/')) return role === 'super_admin'
   if (role === 'super_admin') return false
-  if (isAdmin(role)) return ['/dashboard', '/menu', '/tables', '/kds', '/reports', '/users'].some(route => path === route || path.startsWith(`${route}/`))
+  if (isAdmin(role)) return ['/dashboard', '/menu', '/tables', '/kds', '/reports', '/users', '/notifications'].some(route => path === route || path.startsWith(`${route}/`))
   if (role === 'chef') return path === '/kds' || path.startsWith('/kds/')
   return path === '/dashboard' || path.startsWith('/dashboard/') || path === '/tables' || path.startsWith('/tables/')
 }

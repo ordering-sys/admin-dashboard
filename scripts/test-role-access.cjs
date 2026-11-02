@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const sandbox = { exports: {} }
 vm.runInNewContext(compiled.outputText, sandbox)
 const { canAccess, homeForRole, isRole } = sandbox.exports
-const clientPaths = ['/dashboard', '/menu', '/tables', '/kds', '/reports', '/users']
+const clientPaths = ['/dashboard', '/menu', '/tables', '/kds', '/reports', '/users', '/notifications']
 const platformPaths = ['/platform', '/platform/clients', '/platform/plans', '/platform/subscriptions', '/platform/support', '/platform/audit', '/platform/settings']
 
 for (const role of ['super_admin', 'admin', 'cashier', 'chef']) {

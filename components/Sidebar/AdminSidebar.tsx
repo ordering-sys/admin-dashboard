@@ -9,11 +9,7 @@ import { canAccess, homeForRole, type Role } from '@/lib/roles'
 
 type AdminSidebarProps = {
   role: Role
-<<<<<<< HEAD
-  accountRole: Role | 'super_admin'
-=======
   restaurantName: string
->>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
   pathname: string
   collapsed: boolean
   mobileOpen: boolean
@@ -21,18 +17,11 @@ type AdminSidebarProps = {
   onToggleCollapsed: () => void
 }
 
-<<<<<<< HEAD
-export function AdminSidebar({ role, accountRole, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
-  const sidebarRef = useRef<HTMLElement>(null)
-  const visibleLinks = adminNavigation.filter(link => canAccess(role, link.href))
-  const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[accountRole]
-=======
 export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[role]
   const visibleLinks = navigationForRole(role).filter(link => canAccess(role, link.href))
   const groups = [...new Set(visibleLinks.map(link => link.group))]
->>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
 
   useEffect(() => {
     if (!mobileOpen) return

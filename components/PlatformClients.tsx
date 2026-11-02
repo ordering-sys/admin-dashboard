@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Building2, Check, ChevronRight, CirclePause, Clock3, Info, Plus, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
 import { PlatformForm } from '@/components/PlatformForm'
-import { createClientAdmin, savePlatformRecord, setClientAdminAccess } from '@/app/platform/actions'
+import { activateWorkspace, createClientAdmin, savePlatformRecord, setClientAdminAccess } from '@/app/platform/actions'
 import type { FormField } from '@/lib/platform-schema'
 import styles from './PlatformClients.module.css'
 
@@ -15,7 +15,10 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
   const [tab, setTab] = useState<'restaurants' | 'accounts'>('restaurants')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
-  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [dialogState, setDialog] = useState<DialogState | null>(null)
+  const dialog = dialogState?.kind === 'setup'
+    ? { ...dialogState, row: restaurants.find(row => row.id === dialogState.row.id) ?? dialogState.row }
+    : dialogState
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const names = new Map(restaurants.map(row => [row.id, row.name]))
@@ -29,7 +32,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
   const setupAdmins = dialog?.kind === 'setup' ? accounts.filter(account => account.restaurant_id === dialog.row.id && account.active !== false) : []
 
   useEffect(() => {
-    if (!dialog) return
+    if (!dialogState) return
     const element = dialogRef.current
     const previousFocus = document.activeElement
     const overflow = document.body.style.overflow
@@ -40,7 +43,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
       document.body.style.overflow = overflow
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
     }
-  }, [dialog])
+  }, [dialogState])
 
   function changeTab(next: 'restaurants' | 'accounts') { setTab(next); setSearch(''); setStatus('all') }
   function resetFilters() { setSearch(''); setStatus('all') }
@@ -100,10 +103,11 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
               { title: 'Register restaurant', done: true, detail: 'The restaurant has been added to your platform.' },
               { title: 'Create an enabled client admin', done: setupAdmins.length > 0, detail: setupAdmins.length ? `${setupAdmins.length} enabled admin account${setupAdmins.length === 1 ? '' : 's'} linked to this restaurant.` : 'Create an admin account for the owner, or enable an existing linked account.' },
               { title: 'Approve the restaurant', done: dialog.row.status === 'active', detail: dialog.row.status === 'active' ? 'Restaurant status is Active.' : `Current status: ${dialog.row.status}. Set it to Active when approved.` },
-              { title: 'Prepare and activate the workspace', done: dialog.row.operations_enabled, detail: dialog.row.operations_enabled ? 'Workspace setup has been marked complete.' : 'The development team must complete and verify restaurant data isolation before activation.' },
+              { title: 'Prepare and activate the workspace', done: dialog.row.operations_enabled, detail: dialog.row.operations_enabled ? 'Workspace setup has been marked complete.' : 'Activate this restaurant’s workspace after approval and admin account setup.' },
             ].map((step, index) => <li key={step.title} data-complete={step.done}><span className={styles.stepMark}>{step.done ? <Check size={15} /> : index + 1}</span><div><h3>{step.title}</h3><p>{step.detail}</p></div></li>)}
           </ol>
-          {!dialog.row.operations_enabled && <div className={styles.setupExplanation}><Info size={17} /><p><strong>Activation is not available in this dashboard yet.</strong> Workspace preparation still requires a development and database migration. Changing the restaurant to Active does not complete this work.</p></div>}
+          {!dialog.row.operations_enabled && <div className={styles.setupExplanation}><Info size={17} /><p>Activation gives linked admins access to this restaurant’s menu, tables, orders, and staff. New restaurants start with an empty menu.</p></div>}
+          {!dialog.row.operations_enabled && <PlatformForm key={dialog.row.id} action={activateWorkspace.bind(null, dialog.row.id)} fields={[]} label="Activate workspace" disabled={dialog.row.status !== 'active' || !setupAdmins.length} />}
           <p className={styles.setupOutcome}>{dialog.row.status !== 'active' ? 'Client sign-in is blocked until the restaurant is approved.' : !setupAdmins.length ? 'Create or enable a linked admin account so the owner can sign in.' : dialog.row.operations_enabled ? 'Enabled client admins can open their restaurant workspace.' : 'Client admins can sign in now. They will see the setup progress page while the workspace is being prepared.'}</p>
           <div className={styles.setupActions}>{!setupAdmins.length && <button className={styles.primary} onClick={() => setDialog({ kind: 'admin', restaurantId: dialog.row.id })}><UserPlus size={16} />Create client admin</button>}{dialog.row.status !== 'active' && <button className={styles.secondary} onClick={() => setDialog({ kind: 'restaurant', row: dialog.row })}>Edit restaurant status</button>}</div>
         </div> : dialog.kind === 'restaurant' ? <PlatformForm action={savePlatformRecord.bind(null, 'clients', dialog.row?.id ?? null)} fields={restaurantFields} values={dialog.row} label={dialog.row ? 'Save restaurant' : 'Add restaurant'} /> : dialog.kind === 'admin' ? <PlatformForm action={createClientAdmin} values={{ restaurant_id: dialog.restaurantId ?? '' }} fields={[

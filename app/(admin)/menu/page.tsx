@@ -28,5 +28,5 @@ export default async function MenuPage() {
     console.error('Menu load failed:', error)
     return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">Could not load menu items. Please refresh to try again.</div>
   }
-  return <MenuClient items={(data ?? []) as MenuItem[]} sugarSetupNeeded={sugarSetupNeeded} />
+  return <MenuClient key={actor.restaurantId} restaurantName={actor.restaurantName ?? 'Your restaurant'} items={(data ?? []) as MenuItem[]} sugarSetupNeeded={sugarSetupNeeded} />
 }

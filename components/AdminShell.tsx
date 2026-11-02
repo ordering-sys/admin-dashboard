@@ -21,11 +21,7 @@ function getSidebarCollapsed() {
   try { return localStorage.getItem('cafe-admin-sidebar') === 'collapsed' } catch { return false }
 }
 
-<<<<<<< HEAD
-export function AdminShell({ children, role, accountRole, siteUrl }: { children: ReactNode; role: Role; accountRole: Role | 'super_admin'; siteUrl: string }) {
-=======
 export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant' }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string }) {
->>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null)
@@ -53,11 +49,7 @@ export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaura
   }
   return <div className="admin-workspace" data-theme={theme} data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
     <a href="#admin-content" className="admin-skip">Skip to content</a>
-<<<<<<< HEAD
-    <AdminSidebar role={role} accountRole={accountRole} pathname={pathname} collapsed={collapsed} mobileOpen={mobileOpen}
-=======
     <AdminSidebar role={role} restaurantName={restaurantName} pathname={pathname} collapsed={collapsed} mobileOpen={mobileOpen}
->>>>>>> d0a6943d1753b6095b83b32e20bbda646d18c107
       onClose={closeSidebar} onToggleCollapsed={toggleSidebar} />
     <div className="admin-body" inert={mobileOpen}>
       <AdminNavbar title={current?.label ?? 'Admin'} siteUrl={siteUrl} platform={role === 'super_admin'} theme={theme}

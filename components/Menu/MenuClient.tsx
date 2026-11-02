@@ -9,7 +9,7 @@ import MenuItemModal from './MenuItemModal'
 
 const fieldClass = 'w-full rounded-lg border-[1px] border-[var(--bg-border)] bg-[var(--bg-elevated)] px-3 py-2.5 text-[var(--text-primary)]'
 
-export default function MenuClient({ items, sugarSetupNeeded = false }: { items: MenuItem[]; sugarSetupNeeded?: boolean }) {
+export default function MenuClient({ items, restaurantName, sugarSetupNeeded = false }: { items: MenuItem[]; restaurantName: string; sugarSetupNeeded?: boolean }) {
   const router = useRouter()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -59,7 +59,7 @@ export default function MenuClient({ items, sugarSetupNeeded = false }: { items:
 
   return <div className="mx-auto max-w-7xl space-y-6 text-[var(--text-primary)]">
     <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-      <div><span className="inline-flex items-center gap-2 text-[10px] font-semibold tracking-[0.14em] text-[var(--primary)]"><Utensils size={14} aria-hidden="true" /> FRESH FROM YOUR KITCHEN</span><h1 className="mt-2 text-3xl font-semibold tracking-tight">Menu items</h1><p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">A menu worth coming back for. Keep every dish looking its best.</p></div>
+      <div><span className="inline-flex items-center gap-2 text-[10px] font-semibold tracking-[0.14em] text-[var(--primary)]"><Utensils size={14} aria-hidden="true" /> {restaurantName}</span><h1 className="mt-2 text-3xl font-semibold tracking-tight">Menu items</h1><p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Manage menu items for {restaurantName}.</p></div>
       <button disabled={busy} onClick={() => openEditor(null)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-[var(--text-invert)] transition-[filter] hover:brightness-110"><Plus size={18} aria-hidden="true" />Add menu item</button>
     </header>
 

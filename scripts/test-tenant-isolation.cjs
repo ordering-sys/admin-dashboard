@@ -70,10 +70,17 @@ async function main() {
   const register = load('../app/api/auth/register/route.ts', { ...mocks, 'next/server': { NextResponse: Response }, '@supabase/supabase-js': { createClient: () => db }, bcryptjs: { hash: async () => 'hashed-password' }, '@/lib/roles': load('../lib/roles.ts', {}) })
 
   const context = await tenant.getTenantActor(['admin'])
+  rows.menu_items.push({ id: 'legacy-menu', restaurant_id: null, name_en: 'Old shared product', available: true })
+  const newShop = { id: 'new-admin', role: 'admin', restaurantId: 'new-shop', workspaceReady: true }
+  for (const read of ['menu', 'legacyMenu', 'tables', 'orders', 'staff']) {
+    const result = await tenant.tenantData(newShop)[read]()
+    assert.equal(result.data.length, 0, `new shops start with no ${read}, including unassigned legacy products`)
+  }
   for (const read of ['menu', 'legacyMenu', 'tables', 'orders', 'staff']) {
     const result = await tenant.tenantData(context)[read]()
     assert(result.data.length > 0)
     assert(result.data.every(row => !String(row.id).endsWith('-b')), `${read} must not return restaurant B`)
+    assert(result.data.every(row => row.id !== 'legacy-menu'), 'unassigned products must not appear in any restaurant')
     assert(result.data.every(row => !('password_hash' in row)), 'staff hashes are never selected')
   }
   assert.equal((await tables.listTables()).data[0].token, 'a-token')

@@ -1,4 +1,4 @@
-import { BarChart3, ChefHat, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings } from 'lucide-react'
+import { Bell, ChartNoAxesCombined, ChefHat, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings } from 'lucide-react'
 import type { Role } from '@/lib/roles'
 
 export const platformNavigation = [
@@ -22,6 +22,7 @@ export const adminNavigation = [
   { href: '/kds', label: 'Kitchen display', description: 'Follow incoming orders', group: 'Operations', icon: ChefHat },
   { href: '/users', label: 'Team members', description: 'Staff accounts & permissions', group: 'Management', icon: Users },
   { href: '/reports', label: 'Reports', description: 'Sales trends & order insights', group: 'Management', icon: ChartNoAxesCombined },
+  { href: '/notifications', label: 'Telegram alerts', description: 'Connect your staff chat', group: 'Management', icon: Bell },
 ]
 
 export const adminNavigationGroups = ['Workspace', 'Operations', 'Management'] as const

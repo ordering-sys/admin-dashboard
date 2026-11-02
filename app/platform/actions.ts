@@ -8,6 +8,32 @@ import type { FormState } from '@/lib/platform-schema'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export async function activateWorkspace(id: string): Promise<FormState> {
+  await requirePlatformOwner()
+  if (!uuid.test(id)) return { error: 'Invalid restaurant.' }
+  const db = createAdminClient()
+  const { data: restaurant, error } = await db.from('platform_restaurants')
+    .select('id, status, operations_enabled').eq('id', id).maybeSingle()
+  if (error || !restaurant) return { error: 'Restaurant not found or could not be loaded.' }
+  if (restaurant.status !== 'active') return { error: 'Approve the restaurant by setting its status to Active first.' }
+  if (restaurant.operations_enabled) return { success: 'Workspace is already active.' }
+  const { data: admin, error: adminError } = await db.from('admin_users')
+    .select('id').eq('restaurant_id', id).eq('role', 'admin').eq('active', true).limit(1).maybeSingle()
+  if (adminError) return { error: 'Could not verify the restaurant admin. Please try again.' }
+  if (!admin) return { error: 'Create or enable an admin account linked to this restaurant first.' }
+  // Fail closed if the operational tables have not been migrated for tenants.
+  const checks = await Promise.all(['menu_items', 'tables', 'orders'].map(table =>
+    db.from(table).select('id').eq('restaurant_id', id).limit(1)
+  ))
+  if (checks.some(check => check.error)) return { error: 'Restaurant data setup is incomplete. Check the tenant database migration before activation.' }
+  const { data: updated, error: updateError } = await db.from('platform_restaurants')
+    .update({ operations_enabled: true }).eq('id', id).eq('status', 'active').select('id').maybeSingle()
+  if (updateError || !updated) return { error: 'Could not activate the workspace. Check its status and try again.' }
+  revalidatePath('/platform', 'layout')
+  revalidatePath('/workspace-setup')
+  return { success: 'Workspace activated. The restaurant admin can now open it.' }
+}
+
 export async function savePlatformRecord(section: string, id: string | null, _state: FormState, form: FormData): Promise<FormState> {
   const actor = await requirePlatformOwner()
   if (!isPlatformSection(section) || (id !== null && !uuid.test(id))) return { error: 'Invalid record.' }
