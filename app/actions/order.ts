@@ -10,7 +10,7 @@ import {
 } from '@/lib/kds/helpers'
 
 export async function advanceOrderStatus(orderId: string) {
-  const actor = await getTenantActor(['admin', 'chef'])
+  const actor = await getTenantActor(['admin', 'chef', 'cashier'])
   if (!actor) return { success: false as const, error: 'Forbidden' }
   if (typeof orderId !== 'string' || !orderId) return { success: false as const, error: 'Invalid order' }
   const db = tenantData(actor)

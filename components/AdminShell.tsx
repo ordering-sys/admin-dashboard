@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ToastViewport } from '@/components/Toast'
 import { AdminNavbar } from '@/components/Navbar/AdminNavbar'
 import { AdminSidebar } from '@/components/Sidebar/AdminSidebar'
 import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
@@ -48,14 +49,15 @@ export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaura
     try { localStorage.setItem('cafe-admin-theme', next); window.dispatchEvent(new Event('admin-theme-change')) } catch { /* Use the in-memory preference when storage is unavailable. */ }
   }
   return <div className="admin-workspace" data-theme={theme} data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
+    <ToastViewport />
     <a href="#admin-content" className="admin-skip">Skip to content</a>
-    <AdminSidebar role={role} restaurantName={restaurantName} pathname={pathname} collapsed={collapsed} mobileOpen={mobileOpen}
-      onClose={closeSidebar} onToggleCollapsed={toggleSidebar} />
+    <AdminSidebar role={role} restaurantName={restaurantName} pathname={pathname} collapsed={collapsed} onToggleCollapsed={toggleSidebar} mobileOpen={mobileOpen}
+      onClose={closeSidebar} />
     <div className="admin-body" inert={mobileOpen}>
       <AdminNavbar title={current?.label ?? 'Admin'} siteUrl={siteUrl} platform={role === 'super_admin'} theme={theme}
         mobileOpen={mobileOpen} onOpenSidebar={() => setMobileOpen(true)} onToggleTheme={toggleTheme} />
       <main id="admin-content" tabIndex={-1} className="admin-content">{children}</main>
-      <footer className="admin-footer"><span>{role === 'super_admin' ? 'Ordering platform · System owner' : 'Café · Made for the everyday details.'}</span><span>{role === 'super_admin' ? 'Platform workspace' : 'Restaurant workspace'}</span></footer>
+      <footer className="admin-footer"><span>{role === 'super_admin' ? 'Ordering platform · System owner' : 'Shop · Made for the everyday details.'}</span><span>{role === 'super_admin' ? 'Platform workspace' : 'Shop workspace'}</span></footer>
     </div>
   </div>
 }

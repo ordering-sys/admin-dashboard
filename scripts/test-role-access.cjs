@@ -20,7 +20,7 @@ for (const role of ['super_admin', 'admin', 'cashier', 'chef']) {
     assert.equal(canAccess(role, `${route}/nested`), role === 'super_admin', `${role}: nested ${route}`)
   }
   for (const route of clientPaths) {
-    const expected = role === 'admin' || (role === 'cashier' && ['/dashboard', '/tables'].includes(route)) || (role === 'chef' && route === '/kds')
+    const expected = role === 'admin' || (role === 'cashier' && ['/dashboard', '/tables', '/kds'].includes(route)) || (role === 'chef' && route === '/kds')
     assert.equal(canAccess(role, route), expected, `${role}: ${route}`)
     assert.equal(canAccess(role, `${route}/nested`), expected, `${role}: nested ${route}`)
   }

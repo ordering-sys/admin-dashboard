@@ -138,7 +138,10 @@ async function main() {
     assert.equal(queries, count, 'denied callers never reach operational database queries')
   }
   actor = { id: 'cashier', role: 'cashier', restaurantId: 'a', workspaceReady: true }
-  assert((await kitchen.listKitchenOrders()).error)
+  const cashierOrders = await kitchen.listKitchenOrders()
+  assert(!cashierOrders.error, 'cashiers can load kitchen orders')
+  assert(cashierOrders.data.every(order => order.id !== 'order-b'), 'cashiers only see their restaurant orders')
+  assert.equal((await orders.advanceOrderStatus('order-b')).success, false, 'cashiers cannot update another restaurant')
   assert((await menu.deleteMenuItem('menu-a')).error)
   actor = { id: 'chef', role: 'chef', restaurantId: 'a', workspaceReady: true }
   assert((await tables.listTables()).error)
