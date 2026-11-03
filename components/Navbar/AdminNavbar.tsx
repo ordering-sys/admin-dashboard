@@ -26,9 +26,11 @@ export function AdminNavbar({ title, siteUrl, platform, theme, mobileOpen, onOpe
           <button className="admin-icon-button" onClick={onToggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
           {!platform && siteUrl && <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="admin-site-link" aria-label="View shop website (opens in a new tab)">
-            <span>View café</span><ArrowUpRight size={17} aria-hidden="true" />
+            <span>View Website</span><ArrowUpRight size={17} aria-hidden="true" />
           </a>}
         </div>
       </header>
   )
 }
+
+

@@ -3,8 +3,8 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Café · Management Studio",
-  description: "Manage your café menu, tables, kitchen, and team.",
+  title: "Shop Management",
+  description: "Manage your menu, tables, kitchen, and team.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

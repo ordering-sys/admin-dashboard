@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { notify } from '@/components/Toast'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, UserPlus } from 'lucide-react'
 
@@ -29,7 +30,7 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not create user')
       form.reset()
-      setSuccess('Account created. Your team member can now sign in.')
+      setSuccess('Account created. Your staff member can now sign in.'); notify('success', 'Account created. Your staff member can now sign in.')
       router.refresh()
       onCreated?.()
     } catch (cause) {
@@ -47,7 +48,7 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
           <UserPlus size={19} aria-hidden="true" />
         </span>
         <div>
-          <h2 id="create-user-heading" className="text-lg font-semibold">Create team member</h2>
+          <h2 id="create-user-heading" className="text-lg font-semibold">Create staff member</h2>
           <p id="create-user-description" className="mt-0.5 text-sm leading-relaxed text-[var(--text-secondary)]">
             Create a secure account and choose what they can access.
           </p>
@@ -89,7 +90,7 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
           required
           className={fieldClass}
         />
-        <span id="create-user-password-help" className="text-[11px] font-normal leading-relaxed">Share these credentials privately with your team member.</span>
+        <span id="create-user-password-help" className="text-[11px] font-normal leading-relaxed">Share these credentials privately with your staff member.</span>
       </label>
       <label className={labelClass}>
         Workspace role
@@ -127,9 +128,10 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-[var(--text-invert)] transition-[filter] hover:brightness-110 disabled:cursor-wait sm:w-auto"
         >
           {busy ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : <UserPlus size={17} aria-hidden="true" />}
-          {busy ? 'Creating account…' : 'Create team member'}
+          {busy ? 'Creating account…' : 'Create staff member'}
         </button>
       </div>
     </form>
   )
 }
+

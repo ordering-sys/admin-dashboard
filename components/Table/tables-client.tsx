@@ -1,5 +1,7 @@
 'use client'
 
+import { notify } from '@/components/Toast'
+
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Download, Trash2, RefreshCw, Eye, QrCode, MapPin, Search, X, ArrowUpRight, Printer, ShieldCheck, AlertCircle, LoaderCircle, Check } from 'lucide-react'
 import QRCode from 'qrcode'
@@ -72,7 +74,7 @@ export default function TablesClient() {
       setTables(prev => prev.filter(t => t.id !== id))
     } catch (error) {
       console.error('Failed to delete table:', error)
-      alert('Unable to delete this table. Please try again.')
+      notify('error', 'Unable to delete this table. Please try again.')
     }
   }
 
@@ -90,7 +92,7 @@ export default function TablesClient() {
       ))
     } catch (error) {
       console.error('Failed to regenerate token:', error)
-      alert('Unable to regenerate the QR code. Please try again.')
+      notify('error', 'Unable to regenerate the QR code. Please try again.')
     }
   }
 
@@ -243,7 +245,7 @@ function QRPreviewModal({
   async function printQR() {
     const escapedNumber = table.number.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
     const printWindow = window.open('', '_blank')
-    if (!printWindow) { alert('Allow pop-ups in your browser to print the QR code.'); return }
+    if (!printWindow) { notify('error', 'Allow pop-ups in your browser to print the QR code.'); return }
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -331,3 +333,4 @@ function QRPreviewModal({
     </TableDialog>
   )
 }
+

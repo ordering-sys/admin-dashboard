@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { AdminShell } from '@/components/AdminShell'
 import { ownerSiteHref } from '@/lib/owner-site'
 
+
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRestaurantUser()
   if (!user) redirect('/auth/login')

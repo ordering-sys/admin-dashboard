@@ -1,8 +1,8 @@
-﻿'use client'
+'use client'
 
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
-import { ChevronRight, Coffee, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react'
+import { ChevronRight, Coffee, ShieldCheck, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
 import { canAccess, homeForRole, type Role } from '@/lib/roles'
@@ -12,12 +12,12 @@ type AdminSidebarProps = {
   restaurantName: string
   pathname: string
   collapsed: boolean
+  onToggleCollapsed: () => void
   mobileOpen: boolean
   onClose: () => void
-  onToggleCollapsed: () => void
 }
 
-export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobileOpen, onClose, onToggleCollapsed }: AdminSidebarProps) {
+export function AdminSidebar({ role, restaurantName, pathname, collapsed, onToggleCollapsed, mobileOpen, onClose }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const roleLabel = { super_admin: 'Super admin', admin: 'Admin', cashier: 'Cashier', chef: 'Chef' }[role]
   const visibleLinks = navigationForRole(role).filter(link => canAccess(role, link.href))
@@ -61,18 +61,11 @@ export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobile
       role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen ? true : undefined} aria-label="Admin navigation">
       <div className="admin-brand-row">
         <Link href={homeForRole(role)} className="admin-brand" aria-label={role === 'super_admin' ? 'Platform home' : `${restaurantName} home`} title={role === 'super_admin' ? 'Platform home' : `${restaurantName} home`} onClick={onClose}>
-          <span className="admin-brand-icon"><Coffee size={24} aria-hidden="true" /></span>
-          <span className="admin-brand-copy"><strong>{role === 'super_admin' ? 'Ordering Platform' : restaurantName}</strong><small>{role === 'super_admin' ? 'SYSTEM OWNER' : 'RESTAURANT WORKSPACE'}</small></span>
+          
+          <span className="admin-brand-copy"><strong>{role === 'super_admin' ? 'Ordering Platform' : restaurantName}</strong>{role === 'admin' && <small>SHOP NAME</small>}</span>
         </Link>
+        <button className="admin-icon-button admin-brand-toggle" onClick={onToggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="admin-navigation-links" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}><span className={`admin-toggle-arrow ${collapsed ? 'is-collapsed' : ''}`} aria-hidden="true" /></button>
         <button className="admin-drawer-close admin-icon-button" aria-label="Close navigation" onClick={onClose}><X size={20} /></button>
-      </div>
-      <div className="admin-sidebar-tools">
-        <span>Your workspace</span>
-        <button className="admin-sidebar-collapse admin-icon-button" onClick={onToggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
-          aria-controls="admin-navigation-links" title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-        </button>
       </div>
       <nav id="admin-navigation-links" className="admin-nav" aria-label="Main navigation">
         {groups.map(group => {
@@ -80,12 +73,12 @@ export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobile
           if (!groupLinks.length) return null
           return <div className="admin-nav-group" key={group}>
             <p className="admin-sidebar-label">{group}</p>
-            {groupLinks.map(({ href, label, description, icon: Icon }) => {
+            {groupLinks.map(({ href, label, icon: Icon }) => {
               const active = isAdminRouteActive(pathname, href)
               return <Link key={href} href={href} onClick={onClose} aria-current={active ? 'page' : undefined} aria-label={label} title={label}
                 className={`admin-nav-link ${active ? 'is-active' : ''}`}>
                 <span className="admin-nav-icon"><Icon size={20} aria-hidden="true" /></span>
-                <span className="admin-nav-copy"><strong>{label}</strong><small>{description}</small></span>
+                <span className="admin-nav-copy"><strong>{label}</strong></span>
                 {active && <ChevronRight size={16} className="admin-nav-chevron" aria-hidden="true" />}
               </Link>
             })}
@@ -93,13 +86,22 @@ export function AdminSidebar({ role, restaurantName, pathname, collapsed, mobile
         })}
       </nav>
       <div className="admin-sidebar-bottom">
+        <div className="admin-account-panel">
         <div className="admin-sidebar-role" title={`Signed in as ${roleLabel}`}>
           <ShieldCheck size={18} aria-hidden="true" />
           <span className="admin-sidebar-role-copy" aria-hidden="true"><small>Signed in as</small><strong>{roleLabel}</strong></span>
           <span className="sr-only">Signed in as {roleLabel}</span>
         </div>
         <LogoutButton />
+        </div>
       </div>
     </aside>
   </>
 }
+
+
+
+
+
+
+

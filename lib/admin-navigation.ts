@@ -1,4 +1,4 @@
-import { Bell, ChartNoAxesCombined, ChefHat, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings } from 'lucide-react'
+import { Bell, ChartNoAxesCombined, ClipboardList, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings, UserRound } from 'lucide-react'
 import type { Role } from '@/lib/roles'
 
 export const platformNavigation = [
@@ -19,9 +19,10 @@ export const adminNavigation = [
   { href: '/dashboard', label: 'Overview', description: 'Your café at a glance', group: 'Workspace', icon: LayoutDashboard },
   { href: '/menu', label: 'Menu items', description: 'Dishes, prices & availability', group: 'Operations', icon: Utensils },
   { href: '/tables', label: 'Tables & QR', description: 'Table codes & locations', group: 'Operations', icon: QrCode },
-  { href: '/kds', label: 'Kitchen display', description: 'Follow incoming orders', group: 'Operations', icon: ChefHat },
-  { href: '/users', label: 'Team members', description: 'Staff accounts & permissions', group: 'Management', icon: Users },
+  { href: '/kds', label: 'Orders', description: 'Follow incoming orders', group: 'Operations', icon: ClipboardList },
+  { href: '/users', label: 'Staff members', description: 'Staff accounts & permissions', group: 'Management', icon: Users },
   { href: '/reports', label: 'Reports', description: 'Sales trends & order insights', group: 'Management', icon: ChartNoAxesCombined },
+  { href: '/profile', label: 'My profile', description: 'Your account details', group: 'Management', icon: UserRound },
   { href: '/notifications', label: 'Telegram alerts', description: 'Connect your staff chat', group: 'Management', icon: Bell },
 ]
 
@@ -31,3 +32,4 @@ export function isAdminRouteActive(pathname: string, href: string) {
   if (href === '/platform') return pathname === href
   return pathname === href || pathname.startsWith(`${href}/`)
 }
+
