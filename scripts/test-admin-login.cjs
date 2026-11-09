@@ -14,7 +14,7 @@ function load(relativePath, mocks) {
 
 async function main() {
   const roles = load('../lib/roles.ts', {})
-  const state = { user: null, restaurant: null, passwordValid: true, email: null, restaurantReads: 0 }
+  const state = { user: null, restaurant: null, passwordValid: true, email: null, restaurantReads: 0, subscription: { plan: { daysLeft: 10 }, error: false } }
   const db = { from(table) { return { select() { return this }, eq(key, value) { if (key === 'email') state.email = value; return this }, async single() { return { data: state.user, error: null } }, async maybeSingle() { if (table === 'platform_restaurants') { state.restaurantReads++; return { data: state.restaurant, error: null } } return { data: state.user, error: null } } } } }
   const { authOptions } = load('../lib/auth.ts', {
     'next-auth/providers/credentials': options => options,
@@ -50,6 +50,7 @@ async function main() {
     '@/lib/auth': { authOptions: {} },
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/roles': roles,
+    '@/lib/subscription': { getRestaurantPlan: async () => state.subscription },
     'next/navigation': { redirect: destination => { throw new Error(`Redirect:${destination}`) } },
   })
   state.restaurant = { status: 'active', operations_enabled: false }
@@ -58,6 +59,15 @@ async function main() {
   await assert.rejects(() => current.requireRestaurantUser(), /Redirect:\/workspace-setup/, 'setup accounts go to a status page instead of back to login')
   state.restaurant.operations_enabled = true
   assert.equal((await current.requireRestaurantUser()).id, 'admin-id')
+  assert.equal((await current.getAuthenticatedUser()).subscriptionDaysLeft, 10)
+  state.subscription = { plan: null, error: false }
+  assert.equal((await current.getAuthenticatedUser()).subscription, 'ended')
+  assert.equal(await current.getCurrentUser(), null, 'ended subscriptions block operational actions')
+  await assert.rejects(() => current.requireRestaurantUser(), /Redirect:\/workspace-setup/, 'ended subscriptions go to the status page')
+  state.subscription = { plan: null, error: true }
+  assert.equal((await current.getAuthenticatedUser()).subscription, 'unverified')
+  assert.equal(await current.getCurrentUser(), null, 'unverifiable subscriptions fail closed')
+  state.subscription = { plan: { daysLeft: 10 }, error: false }
   state.restaurant.status = 'suspended'
   assert.equal(await current.getCurrentUser(), null, 'suspension invalidates existing operational sessions')
   state.user.restaurant_id = null
@@ -67,6 +77,6 @@ async function main() {
   state.user.role = 'super_admin'
   assert.equal((await current.getCurrentUser()).role, 'super_admin')
   await assert.rejects(() => current.requireRestaurantUser(), /Redirect:\/platform/)
-  console.log('Admin login checks passed: legacy accounts, email normalization, setup routing, disabled/suspended accounts, and operational access guards.')
+  console.log('Admin login checks passed: legacy accounts, email normalization, setup routing, disabled/suspended accounts, and operational access guards, and subscription expiry.')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

@@ -8,5 +8,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await requireRestaurantUser()
   if (!user) redirect('/auth/login')
   if (user.role === 'super_admin') redirect('/platform')
-  return <AdminShell role={user.role} restaurantName={user.restaurantName ?? 'Restaurant'} siteUrl={ownerSiteHref('/order') ?? ''}>{children}</AdminShell>
+  return <AdminShell role={user.role} restaurantName={user.restaurantName ?? 'Restaurant'} siteUrl={ownerSiteHref('/order') ?? ''} subscriptionDaysLeft={user.subscriptionDaysLeft}>{children}</AdminShell>
 }

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { Building2, CheckCircle2, Clock3, Mail } from 'lucide-react'
+import Link from 'next/link'
+import { Building2, CalendarX2, CheckCircle2, Clock3, Mail, ShieldCheck } from 'lucide-react'
 import { getAuthenticatedUser } from '@/lib/current-user'
 import { homeForRole } from '@/lib/roles'
 import { LogoutButton } from '@/components/LogoutButton'
@@ -16,6 +17,22 @@ export default async function WorkspaceSetupPage() {
   ])
   const supportEmail = settings.data?.support_email
   const canContactSupport = typeof supportEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)
+  if (user.subscription === 'ended' || user.subscription === 'unverified') {
+    const ended = user.subscription === 'ended'
+    return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">
+      <span className="admin-auth-logo"><CalendarX2 size={30} /></span>
+      <span className="admin-eyebrow">SUBSCRIPTION</span>
+      <h1 className="mt-4 text-3xl font-semibold">{ended ? 'Your subscription has ended.' : 'We couldn’t check your subscription.'}</h1>
+      {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-[var(--primary)]">{restaurant.data.name}</p>}
+      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{ended
+        ? 'Your workspace and table ordering are paused. Contact us to renew and everything opens again right away.'
+        : 'Please try again in a moment. If this keeps happening, contact platform support.'}</p>
+      {ended && <p className="my-6 flex items-start gap-3 rounded-xl border border-[var(--bg-border)] p-5 text-sm leading-6"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-[var(--fresh)]" />Your menu, tables, orders, and staff accounts are kept safe. Nothing is deleted.</p>}
+      {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent('Subscription renewal')}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--primary)]"><Mail size={16} />Contact us to renew</a>}
+      <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-[var(--text-invert)]">Check again</Link>
+      <LogoutButton />
+    </main></div>
+  }
   return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">
     <span className="admin-auth-logo"><Building2 size={30} /></span>
     <span className="admin-eyebrow">RESTAURANT WORKSPACE</span>
@@ -29,7 +46,7 @@ export default async function WorkspaceSetupPage() {
     </ol>
     <p className="mb-5 text-xs leading-6 text-[var(--text-secondary)]">No action is needed from you here. Once the platform team completes setup, your next status check will open your workspace automatically.</p>
     {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--primary)]"><Mail size={16} />Contact platform support</a>}
-    <a href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-[var(--text-invert)]">Check workspace status</a>
+    <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-[var(--text-invert)]">Check workspace status</Link>
     <LogoutButton />
   </main></div>
 }

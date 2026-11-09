@@ -337,3 +337,11 @@ input, select, textarea {
 .menu-editor-fields input:not([type='checkbox']):hover, .menu-editor-fields textarea:hover { border-color: color-mix(in srgb, var(--text-secondary) 55%, var(--bg-border)); }
 .admin-workspace .team-search input[type='search'] { background: transparent; border: 0; box-shadow: none; padding: 12px 0; outline: none; }
 .admin-workspace .team-search:focus-within { outline: 2px solid var(--primary-glow); outline-offset: 2px; }
+
+/* Subscription renewal banner (AdminShell) */
+.admin-subscription-banner { display: flex; align-items: center; gap: 10px; margin: 16px 38px 0; padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.5; border: 1px solid; }
+.admin-subscription-banner svg { flex-shrink: 0; }
+.admin-subscription-banner[data-tone="warning"] { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, transparent); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.admin-subscription-banner[data-tone="danger"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+@media (max-width: 1100px) { .admin-subscription-banner { margin-inline: 24px; } }
+@media (max-width: 767px) { .admin-subscription-banner { margin-inline: 16px; } }

@@ -1,7 +1,8 @@
 ﻿import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
-import { getTenantActor } from '@/lib/tenant';
+import { getTenantActor, tenantData } from '@/lib/tenant';
+import { getRestaurantPlan, planBlockMessage } from '@/lib/subscription';
 import { isRole } from '@/lib/roles';
 
 const supabase = createClient(
@@ -31,6 +32,23 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Enter a valid name, email, and password of 8–72 bytes" },
         { status: 400 }
+      );
+    }
+
+    // Enforce the plan's staff allowance. The owner's admin account counts too.
+    const subscription = await getRestaurantPlan(actor.restaurantId);
+    const blocked = planBlockMessage(subscription);
+    if (blocked || !subscription.plan) {
+      return NextResponse.json({ error: blocked ?? 'Unable to check your subscription.' }, { status: subscription.error ? 503 : 403 });
+    }
+    const { count, error: countError } = await tenantData(actor).activeStaffCount();
+    if (countError) {
+      return NextResponse.json({ error: 'Unable to check your plan. Please try again.' }, { status: 503 });
+    }
+    if ((count ?? 0) >= subscription.plan.staffLimit) {
+      return NextResponse.json(
+        { error: `Your ${subscription.plan.planName} plan allows ${subscription.plan.staffLimit} accounts, including the owner. Contact us to upgrade your plan.` },
+        { status: 403 }
       );
     }
 

@@ -5,7 +5,7 @@ export const platformNavigation = [
   { href: '/platform', label: 'Platform overview', description: 'Clients, subscriptions & activity', group: 'Platform', icon: LayoutDashboard },
   { href: '/platform/clients', label: 'Clients & restaurants', description: 'Client accounts & access', group: 'Platform', icon: Building2 },
   { href: '/platform/subscriptions', label: 'Subscriptions & billing', description: 'Plans, trials & billing records', group: 'Business', icon: CreditCard },
-  { href: '/platform/plans', label: 'Plans & services', description: 'System builds, pricing & add-ons', group: 'Business', icon: Layers },
+  { href: '/platform/plans', label: 'Plans & services', description: 'Monthly system plans & add-ons', group: 'Business', icon: Layers },
   { href: '/platform/support', label: 'Support', description: 'Client requests & resolutions', group: 'Management', icon: LifeBuoy },
   { href: '/platform/audit', label: 'Audit logs', description: 'Platform changes & actors', group: 'Management', icon: ScrollText },
   { href: '/platform/settings', label: 'System settings', description: 'Platform identity & defaults', group: 'Management', icon: Settings },

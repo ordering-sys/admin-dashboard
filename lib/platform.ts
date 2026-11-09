@@ -11,7 +11,14 @@ export async function requirePlatformOwner() {
   return actor
 }
 
-export type PlatformRow = { id: string; [key: string]: string | number | boolean | null }
+/** Today's date (YYYY-MM-DD) in the platform's time zone. */
+export function platformToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+/** Subscription statuses that allow a restaurant workspace to be activated. */
+export const usableSubscriptionStatuses = ['trial', 'active']
+
+export type PlatformRow ={ id: string; [key: string]: string | number | boolean | null }
 export type Field = { name: string; label: string; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; source?: 'clients' | 'plans'; required?: boolean; min?: number; max?: number }
 export const platformSections = {
   clients: {
@@ -23,11 +30,11 @@ export const platformSections = {
     ],
   },
   plans: {
-    table: 'platform_plans', title: 'Plans & services', description: 'Price a complete system build as a one-time purchase, and offer maintenance or support as optional add-ons. Active offers appear on the public Plans page. Allowances are catalog values until connected to operations.',
+    table: 'platform_plans', title: 'Plans & services', description: 'Price the complete system as a monthly plan, and offer maintenance or support as optional add-ons. Active offers appear on the public Plans page. Staff and table allowances are enforced for each subscribed restaurant.',
     fields: [
       { name: 'name', label: 'Plan / service name', required: true },
       { name: 'offering_type', label: 'Offer type', type: 'select', options: ['system', 'addon'] },
-      { name: 'billing_interval', label: 'Payment frequency', type: 'select', options: ['one_time', 'monthly', 'yearly'] },
+      { name: 'billing_interval', label: 'Payment frequency (system plans: monthly)', type: 'select', options: ['one_time', 'monthly', 'yearly'] },
       { name: 'price', label: 'Price per payment (USD)', type: 'number', min: 0, required: true },
       { name: 'staff_limit', label: 'Staff allowance (system plans)', type: 'number', min: 1, required: true },
       { name: 'table_limit', label: 'Table allowance (system plans)', type: 'number', min: 1, required: true },

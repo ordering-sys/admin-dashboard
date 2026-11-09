@@ -21,6 +21,9 @@ export function tenantData(actor: TenantActor) {
     tables: () => db.from('tables').select('id, number, token, active, latitude, longitude, radius_meters').eq('restaurant_id', actor.restaurantId),
     orders: () => db.from('orders').select('id, table_id, items, total, status, created_at, updated_at').eq('restaurant_id', actor.restaurantId),
     staff: () => db.from('admin_users').select('id, name, email, role').eq('restaurant_id', actor.restaurantId).neq('role', 'super_admin'),
+    // Plan limits count active tables and enabled accounts (owner included).
+    activeTableCount: () => db.from('tables').select('id', { count: 'exact', head: true }).eq('restaurant_id', actor.restaurantId).eq('active', true),
+    activeStaffCount: () => db.from('admin_users').select('id', { count: 'exact', head: true }).eq('restaurant_id', actor.restaurantId).neq('role', 'super_admin').not('active', 'is', false),
     insertMenu: (values: Record<string, unknown>) => db.from('menu_items').insert({ ...values, restaurant_id: actor.restaurantId }),
     updateMenu: (id: string, values: Record<string, unknown>) => db.from('menu_items').update(values).eq('restaurant_id', actor.restaurantId).eq('id', id),
     deleteMenu: (id: string) => db.from('menu_items').delete().eq('restaurant_id', actor.restaurantId).eq('id', id),

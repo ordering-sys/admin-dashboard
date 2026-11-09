@@ -37,7 +37,7 @@ function fixture({ role = 'super_admin', rpcError = null, plan = { offering_type
 }
 function planForm(changes = {}) {
   const data = new FormData()
-  for (const [key, value] of Object.entries({ name: 'Whole system build', offering_type: 'system', billing_interval: 'one_time', price: '500.50', staff_limit: '3', table_limit: '10', features: 'Public website\nAdmin dashboard\nKitchen display', status: 'archived', ...changes })) data.set(key, value)
+  for (const [key, value] of Object.entries({ name: 'Monthly system plan', offering_type: 'system', billing_interval: 'monthly', price: '500.50', staff_limit: '3', table_limit: '10', features: 'Public website\nAdmin dashboard\nKitchen display', status: 'archived', ...changes })) data.set(key, value)
   return data
 }
 function subscriptionForm() {
@@ -46,8 +46,8 @@ function subscriptionForm() {
   return data
 }
 
-test('one-time builds and all add-on frequencies use the audited pricing RPC and preserve cents', async () => {
-  for (const offering_type of ['system', 'addon']) for (const billing_interval of ['one_time', 'monthly', 'yearly']) {
+test('monthly system plans and all add-on frequencies use the audited pricing RPC and preserve cents', async () => {
+  for (const [offering_type, billing_interval] of [['system', 'monthly'], ['addon', 'one_time'], ['addon', 'monthly'], ['addon', 'yearly']]) {
     const f = fixture()
     const result = await f.savePlatformRecord('plans', null, {}, planForm({ offering_type, billing_interval }))
     assert.ok(result.success)
@@ -57,6 +57,14 @@ test('one-time builds and all add-on frequencies use the audited pricing RPC and
     assert.equal(f.calls[0].args.p_data.offering_type, offering_type)
     assert.equal(f.calls[0].args.p_actor, ownerId)
     assert.equal('monthly_price' in f.calls[0].args.p_data, false)
+  }
+})
+
+test('system plans must be paid monthly', async () => {
+  for (const billing_interval of ['one_time', 'yearly']) {
+    const f = fixture()
+    assert.match((await f.savePlatformRecord('plans', null, {}, planForm({ billing_interval }))).error, /monthly/i)
+    assert.equal(f.calls.length, 0)
   }
 })
 
@@ -92,4 +100,46 @@ test('one-time builds and add-ons cannot be recorded as expiring system subscrip
   const f = fixture()
   assert.ok((await f.savePlatformRecord('subscriptions', null, {}, subscriptionForm())).success)
   assert.equal(f.calls[0].name, 'platform_write')
+})
+
+function deleteForm(reason = '  No longer offered  ') {
+  const data = new FormData()
+  data.set('reason', reason)
+  return data
+}
+
+test('plan deletion uses the audited RPC with the owner and a trimmed reason', async () => {
+  const f = fixture()
+  assert.equal((await f.deletePlan(planId, {}, deleteForm())).success, 'Plan deleted.')
+  assert.deepEqual(f.calls, [{ name: 'platform_delete_plan', args: { p_id: planId, p_actor: ownerId, p_reason: 'No longer offered' } }])
+})
+
+test('plan deletion requires a valid plan ID and a reason', async () => {
+  for (const [id, form] of [['not-a-uuid', deleteForm()], [planId, deleteForm('   ')], [planId, deleteForm('x'.repeat(201))]]) {
+    const f = fixture()
+    assert.ok((await f.deletePlan(id, {}, form)).error)
+    assert.equal(f.calls.length, 0)
+  }
+})
+
+test('only the platform owner can delete plans', async () => {
+  for (const role of ['admin', 'cashier', 'chef', null]) {
+    const f = fixture({ role })
+    await assert.rejects(() => f.deletePlan(planId, {}, deleteForm()), /redirected/)
+    assert.equal(f.calls.length, 0)
+  }
+})
+
+test('plans with subscriptions, missing plans and missing setup report clear errors', async () => {
+  const cases = [
+    [{ code: 'P0001', message: 'PLAN_IN_USE' }, /subscription records/],
+    [{ code: 'P0001', message: 'PLAN_NOT_FOUND' }, /already have been deleted/],
+    [{ code: 'PGRST202', message: 'Could not find the function' }, /PLAN-DELETE-SETUP\.sql/],
+    [{ code: '23503', message: 'foreign key' }, /Could not delete/],
+  ]
+  for (const [rpcError, expected] of cases) {
+    const result = await fixture({ rpcError }).deletePlan(planId, {}, deleteForm())
+    assert.match(result.error, expected)
+    assert.equal(result.success, undefined)
+  }
 })

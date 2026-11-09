@@ -47,6 +47,10 @@ origin to enable the dashboard preview link. Both apps must use the same Supabas
 project. See [the subscription setup guide](../public-website/database/SUBSCRIPTION-SETUP.md)
 for publishing and manual activation instructions.
 
+Apply [the plan enforcement migration](database/PLAN-ENFORCEMENT-SETUP.sql) before
+deploying plan enforcement. It enforces each shop's table/staff allowances and
+closes the workspace and table ordering 3 days after the subscription period ends.
+
 ## Separate public websites
 
 `NEXT_PUBLIC_SITE_URL` points to the general service/pricing website (port 3000).

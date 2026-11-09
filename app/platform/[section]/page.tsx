@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation'
-import { requirePlatformOwner, isPlatformSection, platformSections, loadPlatformRows, type Field, type PlatformRow } from '@/lib/platform'
+import { requirePlatformOwner, isPlatformSection, platformSections, loadPlatformRows, platformToday, usableSubscriptionStatuses, type Field, type PlatformRow } from '@/lib/platform'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PlatformForm } from '@/components/PlatformForm'
 import { PlatformSetupNotice } from '@/components/PlatformSetupNotice'
-import { savePlatformRecord, createClientAdmin, setClientAdminAccess } from '../actions'
+import { savePlatformRecord, createClientAdmin, setClientAdminAccess, deletePlan } from '../actions'
 import { PlatformClients } from '@/components/PlatformClients'
 import { SubscriptionSetupGuide } from '@/components/SubscriptionSetupGuide'
 
@@ -26,22 +26,32 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   }
   if (!isPlatformSection(section)) notFound()
   const config = platformSections[section]
-  const [records, clients, plans, accounts, pricingSchema] = await Promise.all([
+  const [records, clients, plans, accounts, pricingSchema, subscriptions, planUsage] = await Promise.all([
     loadPlatformRows(config.table),
     loadPlatformRows('platform_restaurants'),
     loadPlatformRows('platform_plans'),
     section === 'clients' ? createAdminClient().from('admin_users').select('id, name, email, restaurant_id, active').eq('role', 'admin').order('created_at', { ascending: false }).limit(500) : Promise.resolve({ data: [], error: null }),
     ['plans', 'subscriptions'].includes(section) ? createAdminClient().from('platform_plans').select('price, billing_interval, offering_type').limit(1) : Promise.resolve({ error: null }),
+    section === 'clients' ? createAdminClient().from('platform_subscriptions').select('restaurant_id, plan_id, status, period_end').in('status', usableSubscriptionStatuses).gte('period_end', platformToday()).order('period_end', { ascending: false }).limit(1000) : Promise.resolve({ data: [], error: null }),
+    // Plans with any subscription record (current or past) cannot be deleted.
+    section === 'plans' ? createAdminClient().from('platform_subscriptions').select('plan_id').limit(10000) : Promise.resolve({ data: [], error: null }),
   ])
   const fields: Field[] = config.fields
-  const failed = records.error || clients.error || plans.error || !!accounts.error
+  const failed = records.error || clients.error || plans.error || !!accounts.error || !!subscriptions.error || !!planUsage.error
+  const subscriptionCount = new Map<string, number>()
+  for (const row of planUsage.data ?? []) subscriptionCount.set(String(row.plan_id), (subscriptionCount.get(String(row.plan_id)) ?? 0) + 1)
   const lookups = {
     restaurant_id: clients.rows.map(row => ({ id: row.id, name: String(row.name) })),
     plan_id: plans.rows.filter(row => row.offering_type === 'system' && ['monthly', 'yearly'].includes(String(row.billing_interval))).map(row => ({ id: row.id, name: String(row.name) })),
   }
   const names = new Map([...clients.rows, ...plans.rows].map(row => [row.id, String(row.name)]))
   if (section === 'clients' && !failed) {
-    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} />
+    // Rows are ordered by latest period end, so the first one per restaurant is its current subscription.
+    const currentSubscription = new Map<string, { plan: string; status: string; period_end: string }>()
+    for (const row of subscriptions.data ?? []) {
+      if (!currentSubscription.has(row.restaurant_id)) currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? 'Plan', status: String(row.status), period_end: String(row.period_end) })
+    }
+    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, subscription: currentSubscription.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} />
   }
   function title(row: PlatformRow) { return String(row.name ?? row.subject ?? names.get(String(row.restaurant_id)) ?? row.id) }
   return <div className="grid gap-7">
@@ -56,6 +66,7 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
             <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">{title(row)}</h2>{row.status && <span className="rounded-full bg-[var(--primary-glow)] px-3 py-1 text-xs capitalize text-[var(--primary)]">{String(row.status).replaceAll('_', ' ')}</span>}</div>
             <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{fields.filter(field => !['name', 'notes', 'features'].includes(field.name) && !(row.offering_type === 'addon' && ['staff_limit', 'table_limit'].includes(field.name))).map(field => <div key={field.name}><dt className="text-xs text-[var(--text-secondary)]">{field.label}</dt><dd className="mt-1 break-words">{names.get(String(row[field.name])) ?? String(row[field.name] ?? '—').replaceAll('_', ' ')}</dd></div>)}{section === 'clients' && <div><dt className="text-xs text-[var(--text-secondary)]">Restaurant workspace</dt><dd className="mt-1">{row.operations_enabled ? 'Enabled' : 'Awaiting tenant migration'}</dd></div>}</dl>
             <details className="mt-5 border-t border-[var(--bg-border)] pt-4"><summary className="cursor-pointer text-sm font-semibold text-[var(--primary)]">Edit {section === 'settings' ? 'settings' : 'record'}</summary><div className="mt-4"><PlatformForm action={savePlatformRecord.bind(null, section, row.id)} fields={fields} values={row} lookups={lookups} /></div></details>
+            {section === 'plans' && <DeletePlan id={row.id} name={title(row)} subscriptions={subscriptionCount.get(row.id) ?? 0} />}
           </article>)}
           {records.rows.length >= 500 && <p className="text-sm text-[var(--text-secondary)]">Showing the latest 500 records.</p>}
         </section>
@@ -76,5 +87,13 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
 
 function Header({ title, description }: { title: string; description: string }) {
   return <header><span className="admin-eyebrow">SYSTEM OWNER</span><h1 className="mt-3 text-3xl font-semibold">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{description}</p></header>
+}
+function DeletePlan({ id, name, subscriptions }: { id: string; name: string; subscriptions: number }) {
+  return <details className="mt-4 border-t border-[var(--bg-border)] pt-4"><summary className="cursor-pointer text-sm font-semibold text-[var(--danger)]">Delete plan</summary><div className="mt-4 max-w-md">
+    {subscriptions > 0
+      ? <p className="text-sm leading-6 text-[var(--text-secondary)]">This plan has {subscriptions} subscription record{subscriptions === 1 ? '' : 's'}, so it can’t be deleted without losing billing history. To hide it from the public Plans page, edit it and set Publication to <strong>archived</strong>.</p>
+      : <><p className="mb-4 text-sm leading-6 text-[var(--text-secondary)]">Permanently removes this plan from the dashboard and the public Plans page. This can’t be undone. The audit log keeps a copy.</p>
+        <PlatformForm action={deletePlan.bind(null, id)} fields={[{ name: 'reason', label: 'Reason for deleting', required: true }]} label="Delete plan permanently" tone="danger" confirmMessage={`Delete the plan "${name}" permanently? This can’t be undone.`} /></>}
+  </div></details>
 }
 function Empty() { return <p className={`${panel} text-sm text-[var(--text-secondary)]`}>No records yet. New records will appear here.</p> }

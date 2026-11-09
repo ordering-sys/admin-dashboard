@@ -28,9 +28,10 @@ async function main() {
   const history = []
   const db = { from(table) {
     const filters = []
-    let operation = 'select', payload, columns = '*'
+    let operation = 'select', payload, columns = '*', countOnly = false
     const builder = {
-      select(value = '*') { columns = value; return this },
+      select(value = '*', options) { columns = value; countOnly = !!options?.count; return this },
+      not(key, operator, value) { assert.equal(operator, 'is'); filters.push(row => (row[key] ?? null) !== value); return this },
       eq(key, value) { filters.push(row => row[key] === value); history.push({ table, key, value }); return this },
       neq(key, value) { filters.push(row => row[key] !== value); return this },
       in(key, values) { filters.push(row => values.includes(row[key])); return this },
@@ -51,6 +52,7 @@ async function main() {
       if (operation === 'insert') { const item = { id: crypto.randomUUID(), ...payload }; rows[table].push(item); data = [item] }
       if (operation === 'update') data.forEach(row => Object.assign(row, payload))
       if (operation === 'delete') rows[table] = rows[table].filter(row => !data.includes(row))
+      if (countOnly) return { data: null, count: data.length, error: null }
       return { data: data.map(row => columns === '*' ? { ...row } : Object.fromEntries(columns.split(',').map(key => key.trim()).map(key => [key, row[key]]))), error: null }
     }
     return builder
@@ -60,7 +62,15 @@ async function main() {
   })
   const sugar = load('../lib/sugar.ts', {})
   const helpers = load('../lib/kds/helpers.ts', {})
-  const mocks = { '@/lib/tenant': tenant, 'node:crypto': crypto, 'next/cache': { revalidatePath() {} } }
+  // Plan returned by the platform_restaurant_plan database function.
+  const planRow = () => ({ plan_name: 'Standard', staff_limit: 8, table_limit: 25, period_end: '2026-12-31', status: 'active', days_left: 20 })
+  let planResult = { data: planRow(), error: null }
+  const planCalls = []
+  const subscription = load('../lib/subscription.ts', {
+    'server-only': {}, react: { cache: fn => fn },
+    '@/lib/supabase/admin': { createAdminClient: () => ({ rpc(name, args) { assert.equal(name, 'platform_restaurant_plan'); planCalls.push(args.p_restaurant_id); return { maybeSingle: async () => planResult } } }) },
+  })
+  const mocks = { '@/lib/tenant': tenant, '@/lib/subscription': subscription, 'node:crypto': crypto, 'next/cache': { revalidatePath() {} } }
   const menu = load('../types/menu/actions.ts', { ...mocks, '@/lib/sugar': sugar, '@/lib/r2': { uploadMenuImage: async () => { uploaded++; return { key: 'test', url: 'https://example.com/test' } }, discardMenuImage: async () => {} } })
   const tables = load('../app/actions/tables.ts', mocks)
   const locations = load('../types/tables/location-actions.ts', mocks)
@@ -106,6 +116,20 @@ async function main() {
   assert.equal(rows.menu_items.find(row => row.id === 'menu-a').available, false)
   assert((await tables.addTable('T2')).data)
   assert.equal(rows.tables.find(row => row.number === 'T2').restaurant_id, 'a')
+  assert.equal(planCalls.at(-1), 'a', 'the plan is checked for the verified restaurant only')
+
+  // Table allowance: restaurant A now has 2 active tables; B's table does not count.
+  planResult = { data: { ...planRow(), table_limit: 2 }, error: null }
+  assert.match((await tables.addTable('T3')).error, /Standard plan allows 2 tables/)
+  assert(!rows.tables.some(row => row.number === 'T3'), 'blocked tables are not created')
+  rows.tables.find(row => row.id === 'table-a').active = false
+  assert((await tables.addTable('T3')).data, 'inactive tables do not count toward the allowance')
+  rows.tables.find(row => row.id === 'table-a').active = true
+  planResult = { data: null, error: null }
+  assert.match((await tables.addTable('T4')).error, /subscription has ended/)
+  planResult = { data: null, error: { code: '42883' } }
+  assert.match((await tables.addTable('T4')).error, /Unable to check your subscription/, 'a missing database function fails closed')
+  planResult = { data: planRow(), error: null }
   assert((await tables.rotateTableToken('table-a')).token)
   assert.equal((await locations.saveTableLocation('table-a', 11, 104, 100)).error, '')
 
@@ -116,7 +140,22 @@ async function main() {
   missingSugar = false
   assert.equal(rows.menu_items.find(row => row.name_en === 'New tea').restaurant_id, 'a', 'forged tenant ID is ignored on create and fallback')
 
-  const response = await register.POST(new Request('https://example.com/api/auth/register', { method: 'POST', body: JSON.stringify({ name: 'New staff', email: 'new@example.com', password: 'password123', role: 'chef', restaurant_id: 'b' }) }))
+  // Staff allowance: restaurant A has 2 accounts (owner admin + chef); B's chef does not count.
+  const newStaff = email => register.POST(new Request('https://example.com/api/auth/register', { method: 'POST', body: JSON.stringify({ name: 'New staff', email, password: 'password123', role: 'chef', restaurant_id: 'b' }) }))
+  planResult = { data: { ...planRow(), staff_limit: 2 }, error: null }
+  const overLimit = await newStaff('limit@example.com')
+  assert.equal(overLimit.status, 403)
+  assert.match((await overLimit.json()).error, /allows 2 accounts, including the owner/)
+  rows.admin_users.find(row => row.id === 'chef-a').active = false
+  assert.equal((await newStaff('disabled-slot@example.com')).status, 201, 'disabled accounts do not count toward the allowance')
+  rows.admin_users.find(row => row.id === 'chef-a').active = true
+  rows.admin_users = rows.admin_users.filter(row => row.email !== 'disabled-slot@example.com')
+  planResult = { data: null, error: null }
+  assert.equal((await newStaff('ended@example.com')).status, 403)
+  planResult = { data: planRow(), error: null }
+  assert(!rows.admin_users.some(row => ['limit@example.com', 'ended@example.com'].includes(row.email)), 'blocked accounts are not created')
+
+  const response = await newStaff('new@example.com')
   assert.equal(response.status, 201)
   assert.equal(rows.admin_users.find(row => row.email === 'new@example.com').restaurant_id, 'a')
   const foreignRole = await roleRoute.PATCH(new Request('https://example.com/api/users/role', { method: 'PATCH', body: JSON.stringify({ id: 'chef-b', role: 'cashier', restaurant_id: 'b' }) }))
@@ -146,6 +185,6 @@ async function main() {
   actor = { id: 'chef', role: 'chef', restaurantId: 'a', workspaceReady: true }
   assert((await tables.listTables()).error)
   assert((await menu.deleteMenuItem('menu-a')).error)
-  console.log('Tenant isolation checks passed: two restaurants, forged tenant/record IDs, menu fallback/uploads, table/QR/location operations, kitchen/status concurrency, staff creation/roles, and denied callers.')
+  console.log('Tenant isolation checks passed: two restaurants, forged tenant/record IDs, menu fallback/uploads, table/QR/location operations, kitchen/status concurrency, staff creation/roles, plan table/staff allowances, and denied callers.')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

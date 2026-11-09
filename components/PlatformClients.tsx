@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Building2, Check, ChevronRight, CirclePause, Clock3, Info, Plus, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
 import { PlatformForm } from '@/components/PlatformForm'
@@ -7,7 +8,7 @@ import { activateWorkspace, createClientAdmin, savePlatformRecord, setClientAdmi
 import type { FormField } from '@/lib/platform-schema'
 import styles from './PlatformClients.module.css'
 
-type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean }
+type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; subscription: { plan: string; status: string; period_end: string } | null }
 type Account = { id: string; name: string; email: string; restaurant_id: string | null; active: boolean }
 type DialogState = { kind: 'restaurant'; row?: Restaurant } | { kind: 'admin'; restaurantId?: string } | { kind: 'access'; row: Account } | { kind: 'setup'; row: Restaurant }
 
@@ -103,14 +104,15 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
               { title: 'Register restaurant', done: true, detail: 'The restaurant has been added to your platform.' },
               { title: 'Create an enabled client admin', done: setupAdmins.length > 0, detail: setupAdmins.length ? `${setupAdmins.length} enabled admin account${setupAdmins.length === 1 ? '' : 's'} linked to this restaurant.` : 'Create an admin account for the owner, or enable an existing linked account.' },
               { title: 'Approve the restaurant', done: dialog.row.status === 'active', detail: dialog.row.status === 'active' ? 'Restaurant status is Active.' : `Current status: ${dialog.row.status}. Set it to Active when approved.` },
-              { title: 'Prepare and activate the workspace', done: dialog.row.operations_enabled, detail: dialog.row.operations_enabled ? 'Workspace setup has been marked complete.' : 'Activate this restaurant’s workspace after approval and admin account setup.' },
+              { title: 'Add a subscription', done: !!dialog.row.subscription, detail: dialog.row.subscription ? `${dialog.row.subscription.plan} · ${dialog.row.subscription.status} until ${dialog.row.subscription.period_end}.` : 'Record a trial or active subscription for this restaurant in Subscriptions & billing.' },
+              { title: 'Prepare and activate the workspace', done: dialog.row.operations_enabled, detail: dialog.row.operations_enabled ? 'Workspace setup has been marked complete.' : 'Activate this restaurant’s workspace after approval, admin account, and subscription setup.' },
             ].map((step, index) => <li key={step.title} data-complete={step.done}><span className={styles.stepMark}>{step.done ? <Check size={15} /> : index + 1}</span><div><h3>{step.title}</h3><p>{step.detail}</p></div></li>)}
           </ol>
           {!dialog.row.operations_enabled && <div className={styles.setupExplanation}><Info size={17} /><p>Activation gives linked admins access to this restaurant’s menu, tables, orders, and staff. New restaurants start with an empty menu.</p></div>}
-          {!dialog.row.operations_enabled && <PlatformForm key={dialog.row.id} action={activateWorkspace.bind(null, dialog.row.id)} fields={[]} label="Activate workspace" disabled={dialog.row.status !== 'active' || !setupAdmins.length} />}
-          <p className={styles.setupOutcome}>{dialog.row.status !== 'active' ? 'Client sign-in is blocked until the restaurant is approved.' : !setupAdmins.length ? 'Create or enable a linked admin account so the owner can sign in.' : dialog.row.operations_enabled ? 'Enabled client admins can open their restaurant workspace.' : 'Client admins can sign in now. They will see the setup progress page while the workspace is being prepared.'}</p>
-          <div className={styles.setupActions}>{!setupAdmins.length && <button className={styles.primary} onClick={() => setDialog({ kind: 'admin', restaurantId: dialog.row.id })}><UserPlus size={16} />Create client admin</button>}{dialog.row.status !== 'active' && <button className={styles.secondary} onClick={() => setDialog({ kind: 'restaurant', row: dialog.row })}>Edit restaurant status</button>}</div>
-        </div> : dialog.kind === 'restaurant' ? <PlatformForm action={savePlatformRecord.bind(null, 'clients', dialog.row?.id ?? null)} fields={restaurantFields} values={dialog.row} label={dialog.row ? 'Save restaurant' : 'Add restaurant'} /> : dialog.kind === 'admin' ? <PlatformForm action={createClientAdmin} values={{ restaurant_id: dialog.restaurantId ?? '' }} fields={[
+          {!dialog.row.operations_enabled && <PlatformForm key={dialog.row.id} action={activateWorkspace.bind(null, dialog.row.id)} fields={[]} label="Activate workspace" disabled={dialog.row.status !== 'active' || !setupAdmins.length || !dialog.row.subscription} />}
+          <p className={styles.setupOutcome}>{dialog.row.status !== 'active' ? 'Client sign-in is blocked until the restaurant is approved.' : !setupAdmins.length ? 'Create or enable a linked admin account so the owner can sign in.' : dialog.row.operations_enabled ? 'Enabled client admins can open their restaurant workspace.' : !dialog.row.subscription ? 'Add a trial or active subscription for this restaurant before activating its workspace.' : 'Client admins can sign in now. They will see the setup progress page while the workspace is being prepared.'}</p>
+          <div className={styles.setupActions}>{!setupAdmins.length && <button className={styles.primary} onClick={() => setDialog({ kind: 'admin', restaurantId: dialog.row.id })}><UserPlus size={16} />Create client admin</button>}{dialog.row.status !== 'active' && <button className={styles.secondary} onClick={() => setDialog({ kind: 'restaurant', row: dialog.row })}>Edit restaurant status</button>}{!dialog.row.subscription && !dialog.row.operations_enabled && <Link className={styles.secondary} href="/platform/subscriptions">Add subscription</Link>}</div>
+        </div> : dialog.kind === 'restaurant' ? <PlatformForm action={savePlatformRecord.bind(null, 'clients', dialog.row?.id ?? null)} fields={restaurantFields} values={dialog.row && { name: dialog.row.name, contact_email: dialog.row.contact_email, status: dialog.row.status }} label={dialog.row ? 'Save restaurant' : 'Add restaurant'} /> : dialog.kind === 'admin' ? <PlatformForm action={createClientAdmin} values={{ restaurant_id: dialog.restaurantId ?? '' }} fields={[
           { name: 'restaurant_id', label: 'Restaurant', type: 'select', required: true }, { name: 'name', label: 'Full name', required: true }, { name: 'email', label: 'Email address', type: 'email', required: true }, { name: 'password', label: 'Initial password', type: 'password', required: true },
         ]} lookups={lookups} label="Create client admin" disabled={!restaurants.length} /> : <PlatformForm action={setClientAdminAccess.bind(null, dialog.row.id, dialog.row.active === false)} fields={[{ name: 'reason', label: 'Reason for access change', required: true }]} label={dialog.row.active === false ? 'Enable account' : 'Disable account'} />}
       </div>

@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { CalendarClock, CalendarX2 } from 'lucide-react'
 import { ToastViewport } from '@/components/Toast'
 import { AdminNavbar } from '@/components/Navbar/AdminNavbar'
 import { AdminSidebar } from '@/components/Sidebar/AdminSidebar'
@@ -22,7 +23,24 @@ function getSidebarCollapsed() {
   try { return localStorage.getItem('cafe-admin-sidebar') === 'collapsed' } catch { return false }
 }
 
-export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant' }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string }) {
+// Matches SUBSCRIPTION_GRACE_DAYS in lib/subscription.ts (server-only module).
+const GRACE_DAYS = 3
+const WARN_DAYS = 7
+
+function SubscriptionBanner({ daysLeft }: { daysLeft: number | null | undefined }) {
+  if (daysLeft == null || daysLeft > WARN_DAYS) return null
+  const ended = daysLeft <= 0
+  const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+  const accessDays = Math.max(GRACE_DAYS + daysLeft, 0)
+  const message = ended
+    ? `Your plan has ended. Access stops ${accessDays === 0 ? 'after today' : `in ${plural(accessDays)}`}. Contact us to renew.`
+    : `Your plan ends in ${plural(daysLeft)}. Contact us to renew and avoid interruption.`
+  return <div role="status" className="admin-subscription-banner" data-tone={ended ? 'danger' : 'warning'}>
+    {ended ? <CalendarX2 size={17} aria-hidden /> : <CalendarClock size={17} aria-hidden />}<span>{message}</span>
+  </div>
+}
+
+export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant', subscriptionDaysLeft }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string; subscriptionDaysLeft?: number | null }) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null)
@@ -56,6 +74,7 @@ export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaura
     <div className="admin-body" inert={mobileOpen}>
       <AdminNavbar title={current?.label ?? 'Admin'} siteUrl={siteUrl} platform={role === 'super_admin'} theme={theme}
         mobileOpen={mobileOpen} onOpenSidebar={() => setMobileOpen(true)} onToggleTheme={toggleTheme} />
+      <SubscriptionBanner daysLeft={subscriptionDaysLeft} />
       <main id="admin-content" tabIndex={-1} className="admin-content">{children}</main>
       <footer className="admin-footer"><span>{role === 'super_admin' ? 'Ordering platform · System owner' : 'Shop · Made for the everyday details.'}</span><span>{role === 'super_admin' ? 'Platform workspace' : 'Shop workspace'}</span></footer>
     </div>
