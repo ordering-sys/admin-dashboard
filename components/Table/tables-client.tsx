@@ -1,11 +1,14 @@
 'use client'
 
+import { notify } from '@/components/Toast'
+
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Download, Trash2, RefreshCw, Eye, QrCode, MapPin, Search, X, ArrowUpRight, Printer, ShieldCheck, AlertCircle, LoaderCircle, Check } from 'lucide-react'
 import QRCode from 'qrcode'
 import LocationEditor from './location-editor'
-import { createClient } from '@/lib/supabase/client'
+import { addTable, listTables, removeTable, rotateTableToken } from '@/app/actions/tables'
 import type { Table } from '@/lib/types'
+import { ownerSiteHref } from '@/lib/owner-site'
 
 export default function TablesClient() {
   const [tables, setTables] = useState<Table[]>([])
@@ -14,14 +17,13 @@ export default function TablesClient() {
   const [selectedTable, setSelectedTable] = useState<Table | null>(null)
   const [locationTable, setLocationTable] = useState<Table | null>(null)
 
-  const [supabase] = useState(() => createClient())
   const [search, setSearch] = useState('')
   const [loadError, setLoadError] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
 
   const loadTables = useCallback(() => {
-    return Promise.resolve(supabase.from('tables').select('*').order('number', { ascending: true }))
+    return listTables()
       .then(({ data, error }) => {
         if (error) throw error
         setTables(data || [])
@@ -32,7 +34,7 @@ export default function TablesClient() {
         setLoadError('Unable to load tables. Please try again.')
       })
       .finally(() => setLoading(false))
-  }, [supabase])
+  }, [])
 
   useEffect(() => {
     void loadTables()
@@ -42,20 +44,11 @@ export default function TablesClient() {
     if (creating) return
     setCreating(true)
     setCreateError('')
-    const token = crypto.randomUUID()
     
     try {
-      const { data, error } = await supabase
-        .from('tables')
-        .insert({
-          number: tableNumber,
-          token,
-          active: true
-        })
-        .select()
-        .single()
+      const { data, error } = await addTable(tableNumber)
 
-      if (error) {
+      if (error || !data) {
         console.error('Supabase error:', error)
         setCreateError('Unable to create this table. Check that the name is unique and try again.')
         return
@@ -75,38 +68,31 @@ export default function TablesClient() {
     if (!confirm('Delete this table?')) return
 
     try {
-      const { error } = await supabase
-        .from('tables')
-        .delete()
-        .eq('id', id)
+      const { error } = await removeTable(id)
 
       if (error) throw error
       setTables(prev => prev.filter(t => t.id !== id))
     } catch (error) {
       console.error('Failed to delete table:', error)
-      alert('Unable to delete this table. Please try again.')
+      notify('error', 'Unable to delete this table. Please try again.')
     }
   }
 
   async function regenerateToken(table: Table) {
     if (!confirm(`Regenerate QR code for ${table.number}? Old QR codes will stop working.`)) return
 
-    const newToken = crypto.randomUUID()
 
     try {
-      const { error } = await supabase
-        .from('tables')
-        .update({ token: newToken })
-        .eq('id', table.id)
+      const { error, token: newToken } = await rotateTableToken(table.id)
 
-      if (error) throw error
+      if (error || !newToken) throw new Error(error || 'Could not generate QR token')
       
       setTables(prev => prev.map(t => 
         t.id === table.id ? { ...t, token: newToken } : t
       ))
     } catch (error) {
       console.error('Failed to regenerate token:', error)
-      alert('Unable to regenerate the QR code. Please try again.')
+      notify('error', 'Unable to regenerate the QR code. Please try again.')
     }
   }
 
@@ -227,8 +213,12 @@ function QRPreviewModal({
 
   useEffect(() => {
     let cancelled = false
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '')
-    const url = siteUrl + '/?' + new URLSearchParams({ table: table.number, token: table.token })
+    const orderUrl = ownerSiteHref('/order')
+    if (!orderUrl) {
+      queueMicrotask(() => { if (!cancelled) { setQrError('Set NEXT_PUBLIC_OWNER_SITE_URL to the owner public website URL, rebuild the admin app, and try again.'); setLoading(false) } })
+      return () => { cancelled = true }
+    }
+    const url = orderUrl + '?' + new URLSearchParams({ table: table.number, token: table.token })
     QRCode.toDataURL(url, { width: 400, margin: 2, color: { dark: '#92400E', light: '#FFFFFF' } })
       .then(dataUrl => {
         if (cancelled) return
@@ -255,7 +245,7 @@ function QRPreviewModal({
   async function printQR() {
     const escapedNumber = table.number.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
     const printWindow = window.open('', '_blank')
-    if (!printWindow) { alert('Allow pop-ups in your browser to print the QR code.'); return }
+    if (!printWindow) { notify('error', 'Allow pop-ups in your browser to print the QR code.'); return }
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -343,3 +333,4 @@ function QRPreviewModal({
     </TableDialog>
   )
 }
+

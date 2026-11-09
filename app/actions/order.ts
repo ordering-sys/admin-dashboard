@@ -1,8 +1,8 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
-import { sendTelegram } from '@/lib/telegram'
-import { getCurrentUser } from '@/lib/current-user'
+import { sendRestaurantTelegram } from '@/lib/telegram'
+import { getTenantActor, tenantData } from '@/lib/tenant'
+import { ownerSiteHref } from '@/lib/owner-site'
 import {
   ACTIVE_ORDER_STATUSES,
   nextOrderStatus,
@@ -10,13 +10,13 @@ import {
 } from '@/lib/kds/helpers'
 
 export async function advanceOrderStatus(orderId: string) {
-  const actor = await getCurrentUser()
-  if (!actor || actor.role === 'cashier') return { success: false as const, error: 'Forbidden' }
-  const supabase = await createClient()
+  const actor = await getTenantActor(['admin', 'chef', 'cashier'])
+  if (!actor) return { success: false as const, error: 'Forbidden' }
+  if (typeof orderId !== 'string' || !orderId) return { success: false as const, error: 'Invalid order' }
+  const db = tenantData(actor)
 
-  const { data: order, error } = await supabase
-    .from('orders')
-    .select('*')
+  const { data: order, error } = await db
+    .orders()
     .eq('id', orderId)
     .single()
 
@@ -32,10 +32,8 @@ export async function advanceOrderStatus(orderId: string) {
   const previousStatus = order.status as ActiveOrderStatus
   const next = nextOrderStatus(previousStatus)
 
-  const { data: updated, error: updateError } = await supabase
-    .from('orders')
-    .update({ status: next, updated_at: new Date().toISOString() })
-    .eq('id', orderId)
+  const { data: updated, error: updateError } = await db
+    .updateOrder(orderId, { status: next, updated_at: new Date().toISOString() })
     .eq('status', previousStatus)
     .select()
     .maybeSingle()
@@ -46,10 +44,9 @@ export async function advanceOrderStatus(orderId: string) {
   }
 
   if (previousStatus === 'preparing' && next === 'ready') {
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '')
-    const trackingUrl = siteUrl ? `${siteUrl}/tracking/${orderId}` : null
+    const trackingUrl = ownerSiteHref(`/tracking/${encodeURIComponent(orderId)}`)
 
-    await sendTelegram(
+    await sendRestaurantTelegram(actor.restaurantId,
       `✅ <b>រួចរាល់ / Order ready</b>\n\n` +
         `📋 Order #${orderId.slice(0, 8)}\n` +
         `🪑 តុ / Table: ${order.table_id}\n` +

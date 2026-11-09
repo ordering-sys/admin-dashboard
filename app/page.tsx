@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAuthenticatedUser } from '@/lib/current-user';
+import { homeForRole } from '@/lib/roles';
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
+  const user = await getAuthenticatedUser();
   
-  if (session) {
-    redirect("/dashboard");
+  if (user) {
+    redirect(user.workspaceReady ? homeForRole(user.role) : '/workspace-setup');
   } else {
     redirect("/auth/login");
   }

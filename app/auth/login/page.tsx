@@ -2,12 +2,9 @@
 
 import { useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
-import { getSession } from 'next-auth/react';
 import { Coffee } from 'lucide-react';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,12 +22,18 @@ export default function LoginPage() {
         redirect: false,
       });
 
-      if (result?.error) {
-        setError("Invalid email or password");
+      if (result?.error || !result?.ok) {
+        const errors: Record<string, string> = {
+          AccountDisabled: 'Your account is disabled. Contact the platform owner.',
+          RestaurantPending: 'Your restaurant is awaiting approval. Contact the platform owner.',
+          RestaurantSuspended: 'Your restaurant access is suspended. Contact the platform owner.',
+          WorkspaceUnavailable: 'Your restaurant workspace is unavailable. Please contact the platform owner.',
+        };
+        setError(errors[result?.error ?? ''] ?? 'Invalid email or password');
       } else {
-        const session = await getSession();
-        router.push(session?.user?.role === 'chef' ? '/kds' : '/dashboard');
-        router.refresh();
+        // Start a fresh document so pages cached for a previous account cannot
+        // appear after switching restaurant accounts in the same browser.
+        window.location.replace('/');
       }
     } catch {
       setError("An error occurred. Please try again.");

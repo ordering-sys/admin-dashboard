@@ -1,11 +1,11 @@
 'use client'
 
-import { useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { KitchenDisplay } from '@/components/KitchenDisplay'
+import type { Role } from '@/lib/roles'
 
-export default function KDSClient() {
-  const supabase = useMemo(() => createClient(), [])
-
-  return <KitchenDisplay supabase={supabase} variant="embedded" />
+export default function KDSClient({
+  role,
+  receiptQrUrl,
+}: Readonly<{ role: Role; receiptQrUrl: string | null }>) {
+  return <KitchenDisplay variant="embedded" role={role} receiptQrUrl={receiptQrUrl} />
 }

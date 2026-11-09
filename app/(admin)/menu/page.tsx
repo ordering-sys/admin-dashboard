@@ -1,26 +1,25 @@
-﻿import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/current-user'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { redirect } from 'next/navigation'
+import { requireRestaurantUser } from '@/lib/current-user'
+import { tenantData } from '@/lib/tenant'
 import type { MenuItem } from '@/lib/types'
 import MenuClient from '@/components/Menu/MenuClient';
 import { isSugarSchemaUnavailable } from '@/lib/sugar'
 
 export default async function MenuPage() {
-  const actor = await getCurrentUser()
+  const actor = await requireRestaurantUser()
   if (!actor) redirect('/auth/login')
-  if (actor.role !== 'admin' && actor.role !== 'super_admin') redirect('/dashboard')
-  const db = createAdminClient()
+  if (actor.role === 'super_admin') redirect('/platform')
+  if (actor.role !== 'admin') redirect('/dashboard')
+  const db = tenantData(actor)
   let sugarSetupNeeded = false
   let { data, error } = await db
-    .from('menu_items')
-    .select('id, name_en, name_km, description, price, category, image_url, available, sugar_levels, default_sugar_level')
+    .menu()
     .order('name_en')
   if (isSugarSchemaUnavailable(error)) {
     console.warn('Sugar-level columns are missing; loading menu without sugar options. Run SUGAR-LEVEL-SETUP.sql to enable them.')
     sugarSetupNeeded = true
     const legacyResult = await db
-      .from('menu_items')
-      .select('id, name_en, name_km, description, price, category, image_url, available')
+      .legacyMenu()
       .order('name_en')
     data = legacyResult.data?.map(item => ({ ...item, sugar_levels: [], default_sugar_level: null })) ?? null
     error = legacyResult.error
@@ -29,6 +28,5 @@ export default async function MenuPage() {
     console.error('Menu load failed:', error)
     return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">Could not load menu items. Please refresh to try again.</div>
   }
-  return <MenuClient items={(data ?? []) as MenuItem[]} sugarSetupNeeded={sugarSetupNeeded} />
+  return <MenuClient key={actor.restaurantId} restaurantName={actor.restaurantName ?? 'Your restaurant'} items={(data ?? []) as MenuItem[]} sugarSetupNeeded={sugarSetupNeeded} />
 }
-
