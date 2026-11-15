@@ -1,24 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { signIn } from "next-auth/react";
-import { Coffee } from 'lucide-react';
+import { AlertCircle, Coffee } from 'lucide-react';
+
+function emailError(value: string) {
+  if (!value.trim()) return 'Enter your email address.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter a valid email address.';
+  return '';
+}
+
+function passwordError(value: string) {
+  return value.trim() ? '' : 'Enter your password.';
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
+  const [authError, setAuthError] = useState('');
   const [loading, setLoading] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError("");
+    const cleanEmail = email.trim();
+    const cleanPassword = password.trim();
+    setEmail(cleanEmail);
+    setPassword(cleanPassword);
+    const nextErrors = { email: emailError(cleanEmail), password: passwordError(cleanPassword) };
+    setFieldErrors(nextErrors);
+    setAuthError('');
+    if (nextErrors.email || nextErrors.password) {
+      (nextErrors.email ? emailRef : passwordRef).current?.focus();
+      return;
+    }
     setLoading(true);
 
     try {
       const result = await signIn("credentials", {
-        email,
-        password,
+        email: cleanEmail,
+        password: cleanPassword,
         redirect: false,
       });
 
@@ -29,14 +52,14 @@ export default function LoginPage() {
           RestaurantSuspended: 'Your restaurant access is suspended. Contact the platform owner.',
           WorkspaceUnavailable: 'Your restaurant workspace is unavailable. Please contact the platform owner.',
         };
-        setError(errors[result?.error ?? ''] ?? 'Invalid email or password');
+        setAuthError(errors[result?.error ?? ''] ?? 'Invalid email or password.');
       } else {
         // Start a fresh document so pages cached for a previous account cannot
         // appear after switching restaurant accounts in the same browser.
         window.location.replace('/');
       }
     } catch {
-      setError("An error occurred. Please try again.");
+      setAuthError("An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -52,43 +75,66 @@ export default function LoginPage() {
           <p className="text-gray-600 mt-2">A fresh start for another good day.</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="admin-auth-form space-y-6">
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded">
-              {error}
-            </div>
-          )}
-
-          <div>
+        <form onSubmit={handleSubmit} noValidate className="admin-auth-form flex flex-col gap-5">
+          {authError && <div id="auth-error" role="alert" className="admin-auth-banner"><AlertCircle size={18} aria-hidden="true" /><p>{authError}</p></div>}
+          <div className="admin-auth-field">
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
               Email
             </label>
             <input
+              ref={emailRef}
               id="email"
               type="email"
               autoComplete="username"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEmail(value);
+                if (fieldErrors.email) setFieldErrors(current => ({ ...current, email: emailError(value) }));
+                if (authError) setAuthError('');
+              }}
+              onBlur={() => {
+                const cleanEmail = email.trim();
+                setEmail(cleanEmail);
+                setFieldErrors(current => ({ ...current, email: emailError(cleanEmail) }));
+              }}
               required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+              className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.email ? ' is-invalid' : ''}`}
               placeholder="admin@example.com"
             />
+            {fieldErrors.email && <p id="email-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{fieldErrors.email}</p>}
           </div>
 
-          <div>
+          <div className="admin-auth-field">
             <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
               Password
             </label>
             <input
+              ref={passwordRef}
               id="password"
               type="password"
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setPassword(value);
+                if (fieldErrors.password) setFieldErrors(current => ({ ...current, password: passwordError(value) }));
+                if (authError) setAuthError('');
+              }}
+              onBlur={() => {
+                const cleanPassword = password.trim();
+                setPassword(cleanPassword);
+                setFieldErrors(current => ({ ...current, password: passwordError(cleanPassword) }));
+              }}
               required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+              className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.password ? ' is-invalid' : ''}`}
               placeholder="••••••••"
             />
+            {fieldErrors.password && <p id="password-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{fieldErrors.password}</p>}
           </div>
 
           <button

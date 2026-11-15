@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { notify } from '@/components/Toast'
 import { useRouter } from 'next/navigation'
 import type { Role } from '@/lib/roles'
+import { StaffRoleSelect, type StaffRole } from '@/components/User/StaffRoleSelect'
 
 export function UserRole({ id, role }: { id: string; role: Role }) {
   const router = useRouter()
-  const [value, setValue] = useState(role)
+  const [value, setValue] = useState<StaffRole>(role === 'chef' ? 'chef' : 'cashier')
   const [busy, setBusy] = useState(false)
 
-  async function update(nextRole: Role) {
+  async function update(nextRole: StaffRole) {
     if (nextRole === value) return
     setBusy(true)
     try {
@@ -25,6 +26,6 @@ export function UserRole({ id, role }: { id: string; role: Role }) {
     } finally { setBusy(false) }
   }
 
-  return <div className="flex items-center gap-2"><label className="sr-only" htmlFor={`role-${id}`}>Change role</label><select id={`role-${id}`} value={value} disabled={busy} onChange={event => update(event.target.value as Role)} className="max-w-28 rounded-lg border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-2 py-2 text-xs text-[var(--text-primary)]"><option value="cashier">Cashier</option><option value="chef">Chef</option></select></div>
+  return <StaffRoleSelect value={value} disabled={busy} onChange={nextRole => { if (nextRole !== 'admin') void update(nextRole) }} compact label="Change role" />
 }
 

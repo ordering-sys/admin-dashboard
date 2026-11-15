@@ -33,6 +33,84 @@ export async function updateShopName(_state: ProfileState, formData: FormData): 
   return { message: 'Shop name updated.', success: true }
 }
 
+export async function updatePublicShopInfo(_state: ProfileState, formData: FormData): Promise<ProfileState> {
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: 'Admin access is required. Please sign in again.', success: false }
+
+  const fields = {
+    public_description: 2000,
+    public_about_quote: 300,
+    public_address: 500,
+    public_phone: 50,
+    public_email: 254,
+    public_hours: 500,
+  } as const
+  const values: Record<string, string | null> = {}
+  for (const [field, max] of Object.entries(fields)) {
+    const input = formData.get(field)
+    if (typeof input !== 'string') return { message: 'Invalid shop information. Please refresh and try again.', success: false }
+    const value = input.trim()
+    if (value.length > max) return { message: `${field.replaceAll('_', ' ')} is too long.`, success: false }
+    values[field] = value || null
+  }
+  if (values.public_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.public_email)) {
+    return { message: 'Enter a valid public email address.', success: false }
+  }
+  if (values.public_phone && !/^[+\d ()-]+$/.test(values.public_phone)) {
+    return { message: 'Enter a valid public phone number.', success: false }
+  }
+  const { data, error } = await createAdminClient().from('platform_restaurants').update(values)
+    .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
+  if (error || !data) return { message: 'Could not save shop information. Check that the public profile database setup has been applied.', success: false }
+  revalidatePath('/profile')
+  return { message: 'Public shop information saved.', success: true }
+}
+
+export async function updatePublicAppearance(_state: ProfileState, formData: FormData): Promise<ProfileState> {
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: 'Admin access is required. Please sign in again.', success: false }
+  const accent = formData.get('public_accent_color')
+  const glass = formData.get('public_glass_color')
+  if (typeof accent !== 'string' || typeof glass !== 'string') return { message: 'Choose valid colors.', success: false }
+  const valid = (value: string) => value === '' || /^#[0-9a-fA-F]{6}$/.test(value)
+  if (!valid(accent) || !valid(glass)) return { message: 'Choose valid six-digit hex colors.', success: false }
+  const { data, error } = await createAdminClient().from('platform_restaurants')
+    .update({ public_accent_color: accent || null, public_glass_color: glass || null })
+    .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
+  if (error || !data) return { message: 'Could not save colors. Check that the appearance database setup has been applied.', success: false }
+  revalidatePath('/profile')
+  return { message: 'Guest website colors saved.', success: true }
+}
+
+export async function updateSeasonalTemplate(_state: ProfileState, formData: FormData): Promise<ProfileState> {
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: 'Admin access is required. Please sign in again.', success: false }
+  const key = formData.get('template_key')
+  const mode = formData.get('template_mode')
+  const startsAt = formData.get('starts_at')
+  const endsAt = formData.get('ends_at')
+  const allowed = ['christmas', 'khmer_new_year', 'chinese_new_year', 'new_year', 'water_festival']
+  if (typeof key !== 'string' || (key !== '' && !allowed.includes(key)) || (mode !== 'manual' && mode !== 'scheduled')) return { message: 'Choose a valid template.', success: false }
+  if (typeof startsAt !== 'string' || typeof endsAt !== 'string') return { message: 'Choose valid schedule dates.', success: false }
+  let start: string | null = null
+  let end: string | null = null
+  if (key && mode === 'scheduled') {
+    const startMs = Date.parse(startsAt)
+    const endMs = Date.parse(endsAt)
+    if (!startsAt || !endsAt || !Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs || endMs <= Date.now()) {
+      return { message: 'Choose a start and a later end time in the future.', success: false }
+    }
+    start = new Date(startMs).toISOString()
+    end = new Date(endMs).toISOString()
+  }
+  const { data, error } = await createAdminClient().from('platform_restaurants')
+    .update({ public_template_key: key || null, public_template_starts_at: start, public_template_ends_at: end })
+    .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
+  if (error || !data) return { message: 'Could not save template. Apply SEASONAL-TEMPLATE-SETUP.sql and try again.', success: false }
+  revalidatePath('/profile')
+  return { message: key ? 'Seasonal template saved.' : 'Normal website appearance restored.', success: true }
+}
+
 /** Fetch the restaurant's current receipt QR URL (null if not set). */
 export async function getReceiptQr(): Promise<{ url: string | null; error?: string }> {
   const actor = await getTenantActor(['admin', 'chef', 'cashier'])

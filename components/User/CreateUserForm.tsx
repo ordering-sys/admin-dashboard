@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from 'react'
 import { notify } from '@/components/Toast'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, UserPlus } from 'lucide-react'
+import { AlertCircle, CheckCircle2, LoaderCircle, UserPlus } from 'lucide-react'
+import { StaffRoleSelect, type StaffRole } from './StaffRoleSelect'
 
 const fieldClass = 'box-border h-12 w-full min-w-0 rounded-xl border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-3.5 py-0 text-base font-normal leading-normal text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--text-secondary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-glow)] sm:text-sm'
 const labelClass = 'flex min-w-0 flex-col items-stretch gap-2 text-xs font-medium leading-5 text-[var(--text-secondary)]'
@@ -13,6 +14,7 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState('')
+  const [role, setRole] = useState<StaffRole>('cashier')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,6 +32,7 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not create user')
       form.reset()
+      setRole('cashier')
       setSuccess('Account created. Your staff member can now sign in.'); notify('success', 'Account created. Your staff member can now sign in.')
       router.refresh()
       onCreated?.()
@@ -92,25 +95,10 @@ export function CreateUserForm({ canCreateAdmin = false, onCreated, onCancel, on
         />
         <span id="create-user-password-help" className="text-[11px] font-normal leading-relaxed">Share these credentials privately with your staff member.</span>
       </label>
-      <label className={labelClass}>
-        Workspace role
-        <span className="relative block h-12">
-          <select
-            name="role"
-            defaultValue="cashier"
-            className={`${fieldClass} appearance-none pr-10!`}
-          >
-            <option value="cashier">Cashier — manage orders</option>
-            <option value="chef">Chef — kitchen display</option>
-            {canCreateAdmin && <option value="admin">Admin — full workspace access</option>}
-          </select>
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-          />
-        </span>
-      </label>
+      <div className={labelClass}>
+        <span>Workspace role</span>
+        <StaffRoleSelect name="role" value={role} onChange={setRole} includeAdmin={canCreateAdmin} disabled={busy} />
+      </div>
 
       {success && <p role="status" className="flex items-start gap-2 rounded-xl bg-[var(--fresh-glow)] p-3 text-sm text-[var(--fresh)] sm:col-span-2"><CheckCircle2 size={18} aria-hidden="true" className="mt-0.5 shrink-0" />{success}</p>}
       {error && (
