@@ -1,14 +1,14 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Coins, Flower2, Gift, Maximize2, Monitor, PartyPopper, RotateCcw, Sailboat, Save, Smartphone, Star, Sun, TreePine, Waves, X } from 'lucide-react'
+import { CalendarDays, Coins, Flower2, Maximize2, Monitor, PartyPopper, RotateCcw, Sailboat, Save, Smartphone, Star, Sun, Waves, X } from 'lucide-react'
 import { notify } from '@/components/Toast'
 import { updateSeasonalTemplate } from './actions'
 import { SeasonalDateTimeField } from './seasonal-date-time-field'
 
 type Setting = { public_template_key: string | null; public_template_starts_at: string | null; public_template_ends_at: string | null }
 const templates = [
-  { key: 'christmas', label: 'Christmas', detail: 'Falling ornaments and festive cards', accent: '#d7474e', secondary: '#316c59' },
+  { key: 'christmas', label: 'Christmas', detail: 'Gentle snowfall, pine and berry baubles', accent: '#d7474e', secondary: '#316c59' },
   { key: 'khmer_new_year', label: 'Khmer New Year', detail: 'Flowers and warm gold', accent: '#e8ad37', secondary: '#4e9b79' },
   { key: 'chinese_new_year', label: 'Chinese New Year', detail: 'Lanterns and lucky gold', accent: '#d83c37', secondary: '#a9822e' },
   { key: 'new_year', label: 'New Year', detail: 'Stars and celebration', accent: '#7d73d8', secondary: '#427ca8' },
@@ -19,12 +19,35 @@ function LanternArtwork() {
   return <svg viewBox="0 0 64 80" fill="none" className="size-7" aria-hidden="true"><path d="M23 9h18M32 3v6M20 15C9 24 9 52 20 61h24c11-9 11-37 0-46H20Z" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /><path d="M20 15h24M20 61h24M32 15v46M15 38h34M25 66h14M32 66v10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M20 15C9 24 9 52 20 61h24c11-9 11-37 0-46H20Z" fill="currentColor" fillOpacity=".12" /></svg>
 }
 
+/* Christmas artwork — hand-drawn SVG, same style as owner-website/components/site/christmas/ChristmasArt.tsx (no icon library). */
+function ChristmasTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M6 9C12 11 18 11 24 9C30 11 36 11 42 9" />
+    <path d="M24 9V15" strokeWidth="1.75" />
+    <rect x="20" y="15" width="8" height="4" rx="1" fill="currentColor" fillOpacity=".55" />
+    <circle cx="24" cy="31" r="12" fill="currentColor" fillOpacity=".2" />
+    <path d="M12.6 32C17 35 31 35 35.4 32" />
+    <path d="M17.5 26A7.5 7.5 0 0 1 21 22.5" strokeWidth="2.75" strokeOpacity=".9" />
+    <path d="M6 9L10 3.5M14 10.2L15.5 4M42 9L38 3.5M34 10.2L32.5 4" strokeWidth="1.75" />
+  </svg>
+}
+
+function ChristmasBranchArtwork() {
+  const leaves: [number, number, number, number][] = [[106, 6, -100, 1.3], [90, 10, -103, 1.25], [74, 15, -104, 1.2], [58, 20, -103, 1.1], [42, 24, -100, 1], [26, 26, -96, .9]]
+  return <svg viewBox="0 0 112 112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-28" aria-hidden="true" focusable="false">
+    <path d="M112 4C86 8 60 20 34 25C26 26.5 20 27 14 26" />
+    {leaves.map(([x, y, a, s]) => <g key={x} transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`}><path d="M0 0C-5-1-8-6-8-10C-3-9-1-5 0 0Z" fill="currentColor" fillOpacity=".3" /><path d="M0 0C5-1 8-6 8-10C3-9 1-5 0 0Z" fill="currentColor" fillOpacity=".2" /></g>)}
+    <path d="M80 13V46" strokeWidth="1" /><circle cx="80" cy="58" r="10" fill="currentColor" fillOpacity=".35" />
+    <path d="M48 23V62" strokeWidth="1" /><circle cx="48" cy="71" r="7.5" fill="currentColor" fillOpacity=".35" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
   if (kind === 'christmas') {
-    tileIcon = <Gift className="size-6" strokeWidth={1.8} />
-    watermarkIcon = <TreePine className="size-28" strokeWidth={1.5} />
+    tileIcon = <ChristmasTileArtwork />
+    watermarkIcon = <ChristmasBranchArtwork />
   } else if (kind === 'khmer_new_year') {
     tileIcon = <Flower2 className="size-6" strokeWidth={1.8} />
     watermarkIcon = <Sun className="size-28" strokeWidth={1.5} />
@@ -106,9 +129,9 @@ export function SeasonalTemplateForm({ setting, previewBase }: { setting: Settin
       <div>
         <p className="mb-3 text-sm font-semibold">Choose a design</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6" role="group" aria-label="Seasonal templates">
-          {templates.map((template, index) => <button key={template.key} type="button" aria-pressed={selected === template.key} onClick={() => setSelected(template.key)} className={`group relative min-h-40 cursor-pointer overflow-hidden rounded-2xl border p-5 text-left shadow-sm transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] motion-reduce:transition-none motion-reduce:hover:transform-none ${index < 3 ? 'xl:col-span-2' : 'xl:col-span-3'} ${index === 4 ? 'sm:col-span-2 xl:col-span-3' : ''} ${selected === template.key ? 'ring-2 ring-[var(--primary-glow)]' : ''}`} style={{ borderColor: selected === template.key ? 'var(--primary)' : `${template.accent}55`, background: `linear-gradient(125deg, var(--bg-card) 58%, ${template.secondary}12)` }}>
+          {templates.map((template, index) => <button key={template.key} type="button" aria-pressed={selected === template.key} onClick={() => setSelected(template.key)} className={`group relative min-h-40 cursor-pointer overflow-hidden rounded-2xl border p-5 text-left shadow-sm transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] motion-reduce:transition-none motion-reduce:hover:transform-none ${index < 3 ? 'xl:col-span-2' : 'xl:col-span-3'} ${index === 4 ? 'sm:col-span-2 xl:col-span-3' : ''} `} style={{ borderColor: selected === template.key ? template.accent : `${template.accent}55`, background: `linear-gradient(125deg, var(--bg-card) 58%, ${template.secondary}12)`, boxShadow: selected === template.key ? `0 0 0 2px ${template.accent}, 0 10px 24px -12px ${template.accent}88` : undefined }}>
             <FestivalArtwork kind={template.key} accent={template.accent} secondary={template.secondary} />
-            <span className="absolute right-5 top-5 text-[10px] font-bold uppercase tracking-[.12em] text-[var(--text-secondary)]">{selected === template.key ? 'Selected' : 'Theme'}</span>
+            <span className="absolute right-5 top-5 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-[var(--text-secondary)]">{selected === template.key && <span aria-hidden="true" className="relative grid size-4 place-items-center rounded-full" style={{ background: template.accent }}><span className="mb-0.5 block h-2 w-1 rotate-45 border-b-2 border-r-2 border-white" /></span>}{selected === template.key ? 'Selected' : 'Theme'}</span>
             <span className="relative z-10 mt-4 block max-w-[82%] text-sm font-semibold text-[var(--text-primary)]">{template.label}</span><span className="relative z-10 mt-1 block max-w-[82%] text-xs leading-5 text-[var(--text-secondary)]">{template.detail}</span>
           </button>)}
         </div>
