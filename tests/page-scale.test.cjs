@@ -15,10 +15,8 @@ function loadPageScale() {
 
 const { pageZoomFor, browserZoomFor, PAGE_SCALE_BOOT_SCRIPT, MAX_PAGE_ZOOM, BROWSER_ZOOM_LEVELS } = loadPageScale()
 
-/** A window that is naturalWidth wide at 100%, viewed at a browser zoom level. */
-const zoomed = (naturalWidth, level) => ({ inner: naturalWidth / level, outer: naturalWidth })
-/** How big the design looks on screen: browser zoom × page zoom. */
-const visualScale = (naturalWidth, level) => { const { inner, outer } = zoomed(naturalWidth, level); return level * pageZoomFor(inner, outer) }
+/** How big the design looks on screen (browser zoom × page zoom) for a window naturalWidth × naturalHeight at 100%. */
+const visualScale = (naturalWidth, level, naturalHeight = Infinity) => level * pageZoomFor(naturalWidth / level, naturalWidth, true, naturalHeight / level)
 
 /** Run the inline head script against a fake browser; returns the styles it set and a resize trigger. */
 function runBootScript({ width, outer = width, finePointer = true, inFrame = false, zoomSupported = true }) {
@@ -26,6 +24,7 @@ function runBootScript({ width, outer = width, finePointer = true, inFrame = fal
   let onResize = null
   const window = {
     innerWidth: width,
+    innerHeight: 950,
     outerWidth: outer,
     get top() { return inFrame ? {} : window },
     matchMedia: query => ({ matches: query === '(pointer: fine)' && finePointer }),
@@ -76,12 +75,26 @@ test('Ctrl + on a big screen grows by the same steps as a normal site, not runaw
 test('zooming in grows the page smoothly at every step, with no dead zone', () => {
   for (const width of [1366, 1920, 2560]) {
     let previous = 0
-    for (const level of [1, 1.1, 1.25, 1.5, 1.75, 2, 3]) {
+    for (const level of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
       const scale = visualScale(width, level)
       assert.ok(scale > previous * 1.04, `${width} window: ${level} is visibly bigger than the step before`)
       previous = scale
     }
   }
+})
+
+test('heavy zoom in (300%, 500%) holds a usable page instead of breaking the layout', () => {
+  const base = 1920 / 1440
+  const atMost = visualScale(1920, 2, 950)
+  for (const level of [3, 4, 5]) {
+    const scale = visualScale(1920, level, 950)
+    assert.ok(Math.abs(scale - atMost) < 0.01, `1920 × 950 at ${level * 100}% holds the 200% size`)
+    assert.ok(scale <= base + 1 + 0.01)
+    assert.ok(950 / scale >= 400 - 1, 'at least 400 CSS px of page stays visible')
+  }
+  const laptop = visualScale(1366, 5, 650)
+  assert.ok(650 / laptop >= 400 - 1, 'a short laptop window keeps 400 CSS px of page visible')
+  assert.ok(visualScale(1366, 1.5, 650) > visualScale(1366, 1.25, 650) * 1.04, '150% still grows on a short laptop window')
 })
 
 test('phones and tablets are never zoom-locked', () => {

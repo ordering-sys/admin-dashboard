@@ -7,8 +7,11 @@
  *   column floating in a wide page.
  * - Browser zoom (Ctrl + / Ctrl −) works smoothly at every step on top of the window's scale.
  *   On-screen scale S (base = the window's scale at 100%):
- *     zoom in   S = base + (zoom − 1)     each step adds the same as on a normal site, so a
- *                                         big screen does not run away (200% → base + 1)
+ *     zoom in   S = base + (zoom − 1)     each step adds the same as on a normal site, up to
+ *                                         a ceiling: base + 1 (what 200% gives on a normal
+ *                                         site), and never so big that less than 400 CSS px of
+ *                                         page height stays visible; past it, Ctrl + holds
+ *                                         instead of breaking the layout (300%, 500% …)
  *     90%, 80%  S = base × zoom           shrinks like any site
  *     below 80% S = base × 0.8            holds, so the page never turns tiny (desktop
  *                                         windows at least 1024px wide at 100%)
@@ -39,6 +42,8 @@ export const MAX_PAGE_ZOOM = 6
 export const ZOOM_OUT_LOCK_WIDTH = 1024
 /** Zooming out shrinks the page down to this browser zoom level, then holds. */
 export const ZOOM_OUT_FLOOR = 0.8
+/** Zooming in stops growing once less than this much page height (CSS px) would stay visible. */
+export const MIN_VISIBLE_HEIGHT = 400
 /** Browser zoom steps (Chromium, Safari, Firefox share these). */
 export const BROWSER_ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
 
@@ -56,11 +61,12 @@ export function browserZoomFor(innerWidth: number, outerWidth: number) {
 }
 
 /** CSS zoom for <html>. canReadZoom: a top-level page with a mouse (not a phone, tablet or frame). */
-export function pageZoomFor(innerWidth: number, outerWidth = innerWidth, canReadZoom = true) {
+export function pageZoomFor(innerWidth: number, outerWidth = innerWidth, canReadZoom = true, innerHeight = Infinity) {
   const browserZoom = canReadZoom ? browserZoomFor(innerWidth, outerWidth) : 1
   const naturalWidth = innerWidth * browserZoom // the window's width at 100%
   const base = naturalWidth > DESIGN_WIDTH ? naturalWidth / DESIGN_WIDTH : 1
   let scale = browserZoom >= 1 ? base + (browserZoom - 1) : base * browserZoom
+  if (browserZoom > 1) scale = Math.min(scale, Math.max(Math.min(browserZoom, 1.5) + base - 1, Math.min(base + 1, (innerHeight * browserZoom) / MIN_VISIBLE_HEIGHT)))
   if (browserZoom < ZOOM_OUT_FLOOR && naturalWidth >= ZOOM_OUT_LOCK_WIDTH) scale = base * ZOOM_OUT_FLOOR
   // The browser already applies its own zoom; <html> adds the rest.
   return Math.min(MAX_PAGE_ZOOM, Math.round((scale / browserZoom) * 1000) / 1000)
@@ -92,6 +98,7 @@ export function installPageScale() {
       const natural = inner * browserZoom
       const base = natural > 1440 ? natural / 1440 : 1
       let scale = browserZoom >= 1 ? base + (browserZoom - 1) : base * browserZoom
+      if (browserZoom > 1) scale = Math.min(scale, Math.max(Math.min(browserZoom, 1.5) + base - 1, Math.min(base + 1, (window.innerHeight * browserZoom) / 400)))
       if (browserZoom < 0.8 && natural >= 1024) scale = base * 0.8
       const zoom = Math.min(6, Math.round((scale / browserZoom) * 1000) / 1000)
       if (zoom === 1) {
