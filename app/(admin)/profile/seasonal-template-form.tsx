@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Coins, Flower2, Maximize2, Monitor, PartyPopper, RotateCcw, Sailboat, Save, Smartphone, Star, Sun, Waves, X } from 'lucide-react'
+import { CalendarDays, Coins, Flower2, Maximize2, Monitor, RotateCcw, Sailboat, Save, Smartphone, Sun, Waves, X } from 'lucide-react'
 import { notify } from '@/components/Toast'
 import { updateSeasonalTemplate } from './actions'
 import { SeasonalDateTimeField } from './seasonal-date-time-field'
@@ -11,7 +11,7 @@ const templates = [
   { key: 'christmas', label: 'Christmas', detail: 'Gentle snowfall, pine and berry baubles', accent: '#d7474e', secondary: '#316c59' },
   { key: 'khmer_new_year', label: 'Khmer New Year', detail: 'Flowers and warm gold', accent: '#e8ad37', secondary: '#4e9b79' },
   { key: 'chinese_new_year', label: 'Chinese New Year', detail: 'Lanterns and lucky gold', accent: '#d83c37', secondary: '#a9822e' },
-  { key: 'new_year', label: 'New Year', detail: 'Stars and celebration', accent: '#7d73d8', secondary: '#427ca8' },
+  { key: 'new_year', label: 'New Year', detail: 'Midnight gala, gold deco and fireworks', accent: '#7d73d8', secondary: '#427ca8' },
   { key: 'water_festival', label: 'Khmer Water Festival', detail: 'Boats and river waves', accent: '#319ec4', secondary: '#386baa' },
 ] as const
 
@@ -42,6 +42,29 @@ function ChristmasBranchArtwork() {
   </svg>
 }
 
+/* New Year artwork ("Midnight Gala", Art Deco) — hand-drawn SVG, matching owner-website/components/site/new-year (no icon library). */
+function NewYearTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M10 16A14 14 0 0 1 38 16" strokeWidth="1.5" strokeOpacity=".75" />
+    <path d="M24 2V8M14 5L17 10M34 5L31 10M7 12L12 14M41 12L36 14" strokeWidth="1.5" />
+    <path d="M15 20H33L31.5 27C30.5 31 27.5 33 24 33C20.5 33 17.5 31 16.5 27Z" fill="currentColor" fillOpacity=".25" />
+    <path d="M24 33V42M18 44H30" />
+    <circle cx="21" cy="25" r="1" fill="currentColor" /><circle cx="26" cy="27.5" r=".9" fill="currentColor" />
+  </svg>
+}
+
+function NewYearFanArtwork() {
+  const rays = Array.from({ length: 9 }, (_, i) => {
+    const angle = Math.PI / 2 + (Math.PI / 2) * (i / 8)
+    return { x1: 112 + Math.cos(angle) * 34, y1: Math.sin(angle) * 34, x2: 112 + Math.cos(angle) * 108, y2: Math.sin(angle) * 108 }
+  })
+  return <svg viewBox="0 0 112 112" fill="none" stroke="currentColor" strokeLinecap="round" className="size-28" aria-hidden="true" focusable="false">
+    {[34, 58, 84, 108].map(radius => <path key={radius} d={`M${112 - radius} 0A${radius} ${radius} 0 0 0 112 ${radius}`} strokeWidth="1.5" />)}
+    {rays.map(({ x1, y1, x2, y2 }, i) => <path key={i} d={`M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`} strokeWidth={i % 2 ? 1 : 1.75} />)}
+    <path d="M112 0H90A22 22 0 0 0 112 22Z" fill="currentColor" fillOpacity=".5" stroke="none" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
@@ -55,8 +78,8 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
     tileIcon = <LanternArtwork />
     watermarkIcon = <Coins className="size-28" strokeWidth={1.5} />
   } else if (kind === 'new_year') {
-    tileIcon = <PartyPopper className="size-6" strokeWidth={1.8} />
-    watermarkIcon = <Star className="size-28" strokeWidth={1.5} />
+    tileIcon = <NewYearTileArtwork />
+    watermarkIcon = <NewYearFanArtwork />
   } else {
     tileIcon = <Sailboat className="size-6" strokeWidth={1.8} />
     watermarkIcon = <Waves className="size-28" strokeWidth={1.5} />
