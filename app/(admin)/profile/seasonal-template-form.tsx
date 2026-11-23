@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Flower2, Maximize2, Monitor, RotateCcw, Save, Smartphone, Sun, X } from 'lucide-react'
+import { CalendarDays, Maximize2, Monitor, RotateCcw, Save, Smartphone, X } from 'lucide-react'
 import { notify } from '@/components/Toast'
 import { updateSeasonalTemplate } from './actions'
 import { SeasonalDateTimeField } from './seasonal-date-time-field'
@@ -9,7 +9,7 @@ import { SeasonalDateTimeField } from './seasonal-date-time-field'
 type Setting = { public_template_key: string | null; public_template_starts_at: string | null; public_template_ends_at: string | null }
 const templates = [
   { key: 'christmas', label: 'Christmas', detail: 'Gentle snowfall, pine and berry baubles', accent: '#d7474e', secondary: '#316c59' },
-  { key: 'khmer_new_year', label: 'Khmer New Year', detail: 'Flowers and warm gold', accent: '#e8ad37', secondary: '#4e9b79' },
+  { key: 'khmer_new_year', label: 'Khmer New Year', detail: 'Angkor sunrise, rumduol, krama and the chhoung game', accent: '#e8ad37', secondary: '#4e9b79' },
   { key: 'chinese_new_year', label: 'Chinese New Year', detail: 'Red lanterns, plum blossom and the lion dance', accent: '#d83c37', secondary: '#a9822e' },
   { key: 'new_year', label: 'New Year', detail: 'Midnight gala, gold deco and fireworks', accent: '#7d73d8', secondary: '#427ca8' },
   { key: 'water_festival', label: 'Khmer Water Festival', detail: 'Dragon boats, floating lights and the full moon', accent: '#319ec4', secondary: '#386baa' },
@@ -39,6 +39,24 @@ function ChristmasBranchArtwork() {
     {leaves.map(([x, y, a, s]) => <g key={x} transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`}><path d="M0 0C-5-1-8-6-8-10C-3-9-1-5 0 0Z" fill="currentColor" fillOpacity=".3" /><path d="M0 0C5-1 8-6 8-10C3-9 1-5 0 0Z" fill="currentColor" fillOpacity=".2" /></g>)}
     <path d="M80 13V46" strokeWidth="1" /><circle cx="80" cy="58" r="10" fill="currentColor" fillOpacity=".35" />
     <path d="M48 23V62" strokeWidth="1" /><circle cx="48" cy="71" r="7.5" fill="currentColor" fillOpacity=".35" />
+  </svg>
+}
+
+/* Khmer New Year artwork ("Angkor Sunrise") — matching owner-website/components/site/khmer-new-year (no icon library). */
+function RumduolArtwork() {
+  return <svg viewBox="-12 -12 24 24" fill="currentColor" className="size-7" aria-hidden="true" focusable="false">
+    {[0, 120, 240].map(angle => <path key={angle} d="M0 -1.5C-4.2 -3.5 -5 -9.5 0 -11.2C5 -9.5 4.2 -3.5 0 -1.5Z" fillOpacity=".85" transform={`rotate(${angle})`} />)}
+    <circle r="4.4" fillOpacity=".55" />
+  </svg>
+}
+
+function AngkorSunriseArtwork() {
+  const tower = (cx: number, base: number, w: number, h: number) => `M${cx - w} ${base}L${cx - w} ${base - h * 0.32}C${cx - w * 1.18} ${base - h * 0.58} ${cx - w * 0.62} ${base - h * 0.86} ${cx} ${base - h}C${cx + w * 0.62} ${base - h * 0.86} ${cx + w * 1.18} ${base - h * 0.58} ${cx + w} ${base - h * 0.32}L${cx + w} ${base}Z`
+  return <svg viewBox="0 0 112 112" fill="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <circle cx="56" cy="52" r="20" fillOpacity=".35" />
+    {Array.from({ length: 9 }, (_, i) => <path key={i} d="M56 26V12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" transform={`rotate(${-80 + i * 20} 56 52)`} />)}
+    <path d={`M4 96V90H108V96ZM14 90V84H98V90ZM30 84V78H82V84Z${tower(40, 78, 4, 18)}${tower(72, 78, 4, 18)}${tower(56, 78, 6, 32)}`} />
+    <path d="M10 102H102M24 108H88" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity=".5" />
   </svg>
 }
 
@@ -104,8 +122,8 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
     tileIcon = <ChristmasTileArtwork />
     watermarkIcon = <ChristmasBranchArtwork />
   } else if (kind === 'khmer_new_year') {
-    tileIcon = <Flower2 className="size-6" strokeWidth={1.8} />
-    watermarkIcon = <Sun className="size-28" strokeWidth={1.5} />
+    tileIcon = <RumduolArtwork />
+    watermarkIcon = <AngkorSunriseArtwork />
   } else if (kind === 'chinese_new_year') {
     tileIcon = <LanternArtwork />
     watermarkIcon = <PlumBranchArtwork />
