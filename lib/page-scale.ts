@@ -1,30 +1,61 @@
 /*
- * Page scale for large screens, decided before the first paint.
+ * Page scale for large screens and browser zoom, decided before the first paint.
  *
- * The site is designed for screens up to 1440px wide. On wider screens (large monitors, TVs,
- * a zoomed-out browser) the whole page is scaled up uniformly with CSS zoom, so text, cards,
- * artwork and spacing keep the proportions of the design, instead of a small column of content
- * floating in a wide page. Phones, tablets and laptops (1440px and narrower) are never scaled,
- * and zooming in still works as usual.
+ * The site is designed for screens up to 1440px wide.
+ * - Large windows (big monitors, TVs): the whole page is scaled up uniformly with CSS zoom, so
+ *   text, cards, artwork and spacing keep the proportions of the design instead of a small
+ *   column floating in a wide page.
+ * - Browser zoom out (Ctrl −) on a desktop: the page keeps that same design-filling look
+ *   instead of shrinking into the middle.
+ * - Browser zoom in (Ctrl +): works smoothly at every step, on top of the window's scale, and
+ *   the layout reflows like any site, so people who need larger text get it.
+ * - Phones, tablets and laptops at 100%: never scaled.
+ *
+ * The browser's zoom level is read from outerWidth ÷ innerWidth (Chromium and Safari report the
+ * window in screen pixels and the viewport in CSS pixels) and snapped to the real zoom steps;
+ * when that is not possible (Firefox, docked dev tools, phones, pages inside a frame such as the
+ * admin's template preview, whose outerWidth is the parent window's) it is taken as 100%, which
+ * falls back to scaling by the viewport width alone.
  *
  * CSS zoom does not adjust viewport units, so stylesheets size things with --vw / --vh /
  * --dvh / --svh (defined in app/globals.css), which divide by --page-zoom.
  *
- * installPageScale() is the single implementation. It runs twice, harmlessly:
+ * installPageScale() is the runtime. It runs twice, harmlessly:
  * - inline in <head> (PAGE_SCALE_BOOT_SCRIPT, its own source) so the first paint is already
  *   at the right scale;
  * - from <PageScaleSync /> once the app starts, for tabs that loaded the page before this
  *   script existed and kept navigating client-side.
- * The first run installs a resize listener; later runs see the flag and do nothing.
- * Same file in owner-website and admin-dashboard.
+ * The first run installs a resize listener (zooming fires resize); later runs do nothing.
+ * pageZoomFor() is the same rule for tests. Same file in owner-website and admin-dashboard.
  */
 
 export const DESIGN_WIDTH = 1440
 export const MAX_PAGE_ZOOM = 6
+/** Desktop windows at least this wide (at 100%) keep the design when zoomed out. */
+export const ZOOM_OUT_LOCK_WIDTH = 1024
+/** Browser zoom steps (Chromium, Safari, Firefox share these). */
+export const BROWSER_ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
 
-export function pageZoomFor(viewportWidth: number) {
-  if (!(viewportWidth > DESIGN_WIDTH)) return 1
-  return Math.min(MAX_PAGE_ZOOM, Math.round((viewportWidth / DESIGN_WIDTH) * 1000) / 1000)
+/** The browser zoom level, or 1 when it cannot be told apart from the window size. */
+export function browserZoomFor(innerWidth: number, outerWidth: number) {
+  if (!(innerWidth > 0) || !(outerWidth > 0)) return 1
+  const ratio = outerWidth / innerWidth
+  let best = 1
+  let bestError = 0.03 // within 3% of a real zoom step, or it is window chrome / dev tools
+  for (const level of BROWSER_ZOOM_LEVELS) {
+    const error = Math.abs(ratio / level - 1)
+    if (error < bestError) { best = level; bestError = error }
+  }
+  return best
+}
+
+/** CSS zoom for <html>. canReadZoom: a top-level page with a mouse (not a phone, tablet or frame). */
+export function pageZoomFor(innerWidth: number, outerWidth = innerWidth, canReadZoom = true) {
+  const browserZoom = canReadZoom ? browserZoomFor(innerWidth, outerWidth) : 1
+  const naturalWidth = innerWidth * browserZoom // the window's width at 100%
+  let zoom = naturalWidth > DESIGN_WIDTH ? naturalWidth / DESIGN_WIDTH : 1
+  if (browserZoom < 1 && naturalWidth >= ZOOM_OUT_LOCK_WIDTH) zoom /= browserZoom
+  return Math.min(MAX_PAGE_ZOOM, Math.round(zoom * 1000) / 1000)
 }
 
 /** Self-contained (its source is inlined into <head>): no imports, constants written out. */
@@ -34,11 +65,26 @@ export function installPageScale() {
     if (win.__pageScale || !(window.CSS && CSS.supports && CSS.supports('zoom', '2'))) return
     win.__pageScale = true
     const root = document.documentElement
+    const levels = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
+    const fine = window.matchMedia ? window.matchMedia('(pointer: fine)') : null
+    const topLevel = window.top === window // in a frame, outerWidth is the parent window's
     let frame = 0
     const apply = () => {
       frame = 0
-      const width = window.innerWidth
-      const zoom = width > 1440 ? Math.min(6, Math.round((width / 1440) * 1000) / 1000) : 1
+      const inner = window.innerWidth
+      const outer = window.outerWidth
+      let browserZoom = 1
+      if (topLevel && fine && fine.matches && inner > 0 && outer > 0) {
+        let bestError = 0.03
+        for (const level of levels) {
+          const error = Math.abs(outer / inner / level - 1)
+          if (error < bestError) { browserZoom = level; bestError = error }
+        }
+      }
+      const natural = inner * browserZoom
+      let zoom = natural > 1440 ? natural / 1440 : 1
+      if (browserZoom < 1 && natural >= 1024) zoom /= browserZoom
+      zoom = Math.min(6, Math.round(zoom * 1000) / 1000)
       if (zoom === 1) {
         root.style.removeProperty('zoom')
         root.style.removeProperty('--page-zoom')

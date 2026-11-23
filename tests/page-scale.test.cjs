@@ -13,14 +13,22 @@ function loadPageScale() {
   return mod.exports
 }
 
-const { pageZoomFor, PAGE_SCALE_BOOT_SCRIPT, MAX_PAGE_ZOOM } = loadPageScale()
+const { pageZoomFor, browserZoomFor, PAGE_SCALE_BOOT_SCRIPT, MAX_PAGE_ZOOM, BROWSER_ZOOM_LEVELS } = loadPageScale()
+
+/** A window that is naturalWidth wide at 100%, viewed at a browser zoom level. */
+const zoomed = (naturalWidth, level) => ({ inner: naturalWidth / level, outer: naturalWidth })
+/** How big the design looks on screen: browser zoom × page zoom. */
+const visualScale = (naturalWidth, level) => { const { inner, outer } = zoomed(naturalWidth, level); return level * pageZoomFor(inner, outer) }
 
 /** Run the inline head script against a fake browser; returns the styles it set and a resize trigger. */
-function runBootScript({ width, zoomSupported = true }) {
+function runBootScript({ width, outer = width, finePointer = true, inFrame = false, zoomSupported = true }) {
   const styles = {}
   let onResize = null
   const window = {
     innerWidth: width,
+    outerWidth: outer,
+    get top() { return inFrame ? {} : window },
+    matchMedia: query => ({ matches: query === '(pointer: fine)' && finePointer }),
     CSS: { supports: (property) => property === 'zoom' && zoomSupported },
     addEventListener: (type, listener) => { if (type === 'resize') onResize = listener },
     requestAnimationFrame: callback => { callback(); return 1 },
@@ -31,7 +39,7 @@ function runBootScript({ width, zoomSupported = true }) {
   }
   const document = { documentElement: { style } }
   new Function('window', 'document', 'CSS', PAGE_SCALE_BOOT_SCRIPT)(window, document, window.CSS)
-  return { styles, resize: newWidth => { window.innerWidth = newWidth; onResize?.() } }
+  return { styles, resize: (newWidth, newOuter = newWidth) => { window.innerWidth = newWidth; window.outerWidth = newOuter; onResize?.() } }
 }
 
 test('the dashboard is never scaled up to the 1440px design width', () => {
@@ -45,7 +53,43 @@ test('wider screens and zoomed-out browsers scale the whole page in proportion',
   assert.equal(pageZoomFor(100000), MAX_PAGE_ZOOM)
 })
 
+test('the browser zoom level is read from the window and snapped to real zoom steps', () => {
+  for (const level of BROWSER_ZOOM_LEVELS) assert.equal(browserZoomFor(1920 / level, 1920), level, String(level))
+  assert.equal(browserZoomFor(1904, 1920), 1, 'a scrollbar or window frame is not a zoom')
+  assert.equal(browserZoomFor(1420, 1920), 1, 'docked dev tools are not a zoom')
+  assert.equal(browserZoomFor(0, 1920), 1)
+})
+
+test('zooming out on a desktop keeps the design filling the window', () => {
+  for (const level of [0.9, 0.8, 0.67, 0.5, 0.33, 0.25]) {
+    assert.ok(Math.abs(visualScale(1920, level) - 1920 / 1440) < 0.01, `1920 window at ${level}`)
+    assert.ok(Math.abs(visualScale(1366, level) - 1) < 0.01, `1366 laptop at ${level}`)
+  }
+})
+
+test('zooming in grows the page smoothly at every step, with no dead zone', () => {
+  for (const width of [1366, 1920, 2560]) {
+    let previous = 0
+    for (const level of [1, 1.1, 1.25, 1.5, 1.75, 2, 3]) {
+      const scale = visualScale(width, level)
+      assert.ok(scale > previous * 1.04, `${width} window: ${level} is visibly bigger than the step before`)
+      previous = scale
+    }
+  }
+})
+
+test('phones and tablets are never zoom-locked', () => {
+  assert.equal(pageZoomFor(390, 780, false), 1)
+  assert.equal(pageZoomFor(820, 1640, false), 1)
+})
+
 test('the head script applies the same rule and follows window resizes', () => {
+  const zoomedOut = runBootScript({ width: 3840, outer: 1920 })
+  assert.equal(zoomedOut.styles.zoom, '2.667', 'Ctrl − on a 1920 window keeps the 1440 design')
+  zoomedOut.resize(1920 / 1.25, 1920)
+  assert.equal(zoomedOut.styles.zoom, '1.333', 'Ctrl + keeps the window scale and lets the browser zoom grow it')
+  assert.deepEqual(runBootScript({ width: 1366, outer: 683, finePointer: false }).styles, {}, 'no zoom-out lock without a mouse')
+  assert.deepEqual(runBootScript({ width: 1280, outer: 1920, inFrame: true }).styles, {}, 'a preview frame inside a wider window is not a zoom')
   const laptop = runBootScript({ width: 1366 })
   assert.deepEqual(laptop.styles, {})
   const monitor = runBootScript({ width: 2880 })
