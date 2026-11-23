@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Coins, Flower2, Maximize2, Monitor, RotateCcw, Sailboat, Save, Smartphone, Sun, Waves, X } from 'lucide-react'
+import { CalendarDays, Coins, Flower2, Maximize2, Monitor, RotateCcw, Save, Smartphone, Sun, X } from 'lucide-react'
 import { notify } from '@/components/Toast'
 import { updateSeasonalTemplate } from './actions'
 import { SeasonalDateTimeField } from './seasonal-date-time-field'
@@ -12,7 +12,7 @@ const templates = [
   { key: 'khmer_new_year', label: 'Khmer New Year', detail: 'Flowers and warm gold', accent: '#e8ad37', secondary: '#4e9b79' },
   { key: 'chinese_new_year', label: 'Chinese New Year', detail: 'Lanterns and lucky gold', accent: '#d83c37', secondary: '#a9822e' },
   { key: 'new_year', label: 'New Year', detail: 'Midnight gala, gold deco and fireworks', accent: '#7d73d8', secondary: '#427ca8' },
-  { key: 'water_festival', label: 'Khmer Water Festival', detail: 'Boats and river waves', accent: '#319ec4', secondary: '#386baa' },
+  { key: 'water_festival', label: 'Khmer Water Festival', detail: 'Dragon boats, floating lights and the full moon', accent: '#319ec4', secondary: '#386baa' },
 ] as const
 
 function LanternArtwork() {
@@ -65,6 +65,26 @@ function NewYearFanArtwork() {
   </svg>
 }
 
+/* Water Festival artwork ("River of Lights") — hand-drawn SVG, matching owner-website/components/site/water-festival (no icon library). */
+function WaterFestivalTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <circle cx="35" cy="11" r="6" fill="currentColor" fillOpacity=".3" strokeWidth="1.5" />
+    <path d="M5 29H41C40 33 37 35 33 35H13C9 35 6 33 5 29Z" fill="currentColor" fillOpacity=".25" />
+    <path d="M41 29C43 26 43 22 40 20C39 22 39 25 41 29Z" strokeWidth="1.75" />
+    <path d="M13 29L10 23M19 29L16 23M25 29L22 23M31 29L28 23" strokeWidth="1.5" />
+    <path d="M4 41C8 39 12 39 16 41C20 43 24 43 28 41C32 39 36 39 40 41" strokeWidth="1.5" strokeOpacity=".8" />
+  </svg>
+}
+
+function WaterFestivalMoonArtwork() {
+  return <svg viewBox="0 0 112 112" fill="none" stroke="currentColor" strokeLinecap="round" className="size-28" aria-hidden="true" focusable="false">
+    <circle cx="70" cy="38" r="26" fill="currentColor" fillOpacity=".35" stroke="none" />
+    <path d="M62 44C60 38 63 32 66 30M70 44C70 37 72 31 74 30" strokeWidth="2" />
+    {[78, 90, 102].map((y, i) => <path key={y} d={`M${-4 + i * 6} ${y}${'q10 -6 20 0'.repeat(6)}`} strokeWidth={i === 1 ? 2 : 1.5} />)}
+    <path d="M58 70h24M62 76h16" strokeWidth="1.5" strokeOpacity=".7" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
@@ -81,8 +101,8 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
     tileIcon = <NewYearTileArtwork />
     watermarkIcon = <NewYearFanArtwork />
   } else {
-    tileIcon = <Sailboat className="size-6" strokeWidth={1.8} />
-    watermarkIcon = <Waves className="size-28" strokeWidth={1.5} />
+    tileIcon = <WaterFestivalTileArtwork />
+    watermarkIcon = <WaterFestivalMoonArtwork />
   }
   return <>
     <span aria-hidden="true" className="relative z-10 grid size-12 place-items-center rounded-xl text-white shadow-md" style={{ background: `linear-gradient(145deg, ${secondary}, ${accent})` }}>{tileIcon}</span>
