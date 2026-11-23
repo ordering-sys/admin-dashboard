@@ -26,7 +26,6 @@ function runBootScript({ width, zoomSupported = true }) {
     requestAnimationFrame: callback => { callback(); return 1 },
   }
   const style = {
-    set zoom(value) { styles.zoom = value },
     setProperty: (name, value) => { styles[name] = value },
     removeProperty: name => { delete styles[name] },
   }
