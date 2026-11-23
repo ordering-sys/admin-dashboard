@@ -5,10 +5,14 @@
  * - Large windows (big monitors, TVs): the whole page is scaled up uniformly with CSS zoom, so
  *   text, cards, artwork and spacing keep the proportions of the design instead of a small
  *   column floating in a wide page.
- * - Browser zoom out (Ctrl −) on a desktop: the page keeps that same design-filling look
- *   instead of shrinking into the middle.
- * - Browser zoom in (Ctrl +): works smoothly at every step, on top of the window's scale, and
- *   the layout reflows like any site, so people who need larger text get it.
+ * - Browser zoom (Ctrl + / Ctrl −) works smoothly at every step on top of the window's scale.
+ *   On-screen scale S (base = the window's scale at 100%):
+ *     zoom in   S = base + (zoom − 1)     each step adds the same as on a normal site, so a
+ *                                         big screen does not run away (200% → base + 1)
+ *     90%, 80%  S = base × zoom           shrinks like any site
+ *     below 80% S = base × 0.8            holds, so the page never turns tiny (desktop
+ *                                         windows at least 1024px wide at 100%)
+ *   and the layout reflows as it grows, so people who need larger text get it.
  * - Phones, tablets and laptops at 100%: never scaled.
  *
  * The browser's zoom level is read from outerWidth ÷ innerWidth (Chromium and Safari report the
@@ -31,8 +35,10 @@
 
 export const DESIGN_WIDTH = 1440
 export const MAX_PAGE_ZOOM = 6
-/** Desktop windows at least this wide (at 100%) keep the design when zoomed out. */
+/** Desktop windows at least this wide (at 100%) stop shrinking below ZOOM_OUT_FLOOR. */
 export const ZOOM_OUT_LOCK_WIDTH = 1024
+/** Zooming out shrinks the page down to this browser zoom level, then holds. */
+export const ZOOM_OUT_FLOOR = 0.8
 /** Browser zoom steps (Chromium, Safari, Firefox share these). */
 export const BROWSER_ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
 
@@ -53,9 +59,11 @@ export function browserZoomFor(innerWidth: number, outerWidth: number) {
 export function pageZoomFor(innerWidth: number, outerWidth = innerWidth, canReadZoom = true) {
   const browserZoom = canReadZoom ? browserZoomFor(innerWidth, outerWidth) : 1
   const naturalWidth = innerWidth * browserZoom // the window's width at 100%
-  let zoom = naturalWidth > DESIGN_WIDTH ? naturalWidth / DESIGN_WIDTH : 1
-  if (browserZoom < 1 && naturalWidth >= ZOOM_OUT_LOCK_WIDTH) zoom /= browserZoom
-  return Math.min(MAX_PAGE_ZOOM, Math.round(zoom * 1000) / 1000)
+  const base = naturalWidth > DESIGN_WIDTH ? naturalWidth / DESIGN_WIDTH : 1
+  let scale = browserZoom >= 1 ? base + (browserZoom - 1) : base * browserZoom
+  if (browserZoom < ZOOM_OUT_FLOOR && naturalWidth >= ZOOM_OUT_LOCK_WIDTH) scale = base * ZOOM_OUT_FLOOR
+  // The browser already applies its own zoom; <html> adds the rest.
+  return Math.min(MAX_PAGE_ZOOM, Math.round((scale / browserZoom) * 1000) / 1000)
 }
 
 /** Self-contained (its source is inlined into <head>): no imports, constants written out. */
@@ -82,9 +90,10 @@ export function installPageScale() {
         }
       }
       const natural = inner * browserZoom
-      let zoom = natural > 1440 ? natural / 1440 : 1
-      if (browserZoom < 1 && natural >= 1024) zoom /= browserZoom
-      zoom = Math.min(6, Math.round(zoom * 1000) / 1000)
+      const base = natural > 1440 ? natural / 1440 : 1
+      let scale = browserZoom >= 1 ? base + (browserZoom - 1) : base * browserZoom
+      if (browserZoom < 0.8 && natural >= 1024) scale = base * 0.8
+      const zoom = Math.min(6, Math.round((scale / browserZoom) * 1000) / 1000)
       if (zoom === 1) {
         root.style.removeProperty('zoom')
         root.style.removeProperty('--page-zoom')

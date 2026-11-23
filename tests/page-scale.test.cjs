@@ -60,11 +60,17 @@ test('the browser zoom level is read from the window and snapped to real zoom st
   assert.equal(browserZoomFor(0, 1920), 1)
 })
 
-test('zooming out on a desktop keeps the design filling the window', () => {
-  for (const level of [0.9, 0.8, 0.67, 0.5, 0.33, 0.25]) {
-    assert.ok(Math.abs(visualScale(1920, level) - 1920 / 1440) < 0.01, `1920 window at ${level}`)
-    assert.ok(Math.abs(visualScale(1366, level) - 1) < 0.01, `1366 laptop at ${level}`)
+test('Ctrl − at 90% and 80% shrinks like any site, then holds so the page never turns tiny', () => {
+  for (const [width, base] of [[1920, 1920 / 1440], [1366, 1]]) {
+    assert.ok(Math.abs(visualScale(width, 0.9) - base * 0.9) < 0.01, `${width} at 90%`)
+    assert.ok(Math.abs(visualScale(width, 0.8) - base * 0.8) < 0.01, `${width} at 80%`)
+    for (const level of [0.75, 0.67, 0.5, 0.33, 0.25]) assert.ok(Math.abs(visualScale(width, level) - base * 0.8) < 0.01, `${width} at ${level} holds the 80% size`)
   }
+})
+
+test('Ctrl + on a big screen grows by the same steps as a normal site, not runaway', () => {
+  assert.ok(Math.abs(visualScale(1920, 2) - (1920 / 1440 + 1)) < 0.01)
+  assert.ok(Math.abs(visualScale(1366, 1.5) - 1.5) < 0.01, 'a laptop zooms exactly like any site')
 })
 
 test('zooming in grows the page smoothly at every step, with no dead zone', () => {
@@ -85,9 +91,9 @@ test('phones and tablets are never zoom-locked', () => {
 
 test('the head script applies the same rule and follows window resizes', () => {
   const zoomedOut = runBootScript({ width: 3840, outer: 1920 })
-  assert.equal(zoomedOut.styles.zoom, '2.667', 'Ctrl − on a 1920 window keeps the 1440 design')
+  assert.equal(zoomedOut.styles.zoom, '2.133', 'Ctrl − to 50% on a 1920 window holds the 80% size')
   zoomedOut.resize(1920 / 1.25, 1920)
-  assert.equal(zoomedOut.styles.zoom, '1.333', 'Ctrl + keeps the window scale and lets the browser zoom grow it')
+  assert.equal(zoomedOut.styles.zoom, '1.267', 'Ctrl + to 125% grows gently on top of the window scale')
   assert.deepEqual(runBootScript({ width: 1366, outer: 683, finePointer: false }).styles, {}, 'no zoom-out lock without a mouse')
   assert.deepEqual(runBootScript({ width: 1280, outer: 1920, inFrame: true }).styles, {}, 'a preview frame inside a wider window is not a zoom')
   const laptop = runBootScript({ width: 1366 })
