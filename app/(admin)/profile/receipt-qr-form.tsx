@@ -20,8 +20,13 @@ export function ReceiptQrForm({ currentUrl }: { currentUrl: string | null }) {
   // Revoke blob URL on cleanup
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
-  // Sync the URL field if the server revalidated with a new value
-  useEffect(() => { setUrlValue(currentUrl ?? '') }, [currentUrl])
+  // Sync the URL field when the server revalidates with a new value (adjusting state during
+  // render, React's recommended pattern, instead of an effect that renders twice).
+  const [syncedUrl, setSyncedUrl] = useState(currentUrl)
+  if (syncedUrl !== currentUrl) {
+    setSyncedUrl(currentUrl)
+    setUrlValue(currentUrl ?? '')
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.currentTarget.files?.[0] ?? null

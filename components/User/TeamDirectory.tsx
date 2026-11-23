@@ -6,7 +6,6 @@ import { normalizeRole } from '@/lib/roles'
 import { UserRole } from '@/app/(admin)/users/user-role'
 
 type Member = { id: string; name: string | null; email: string; role: string }
-const roles = ['all', 'admin', 'cashier', 'chef'] as const
 const details = {
   super_admin: { label: 'Super admin', icon: ShieldCheck, color: 'var(--primary)', access: 'Full workspace & role management' },
   admin: { label: 'Admin', icon: ShieldCheck, color: 'var(--primary)', access: 'Full workspace access' },

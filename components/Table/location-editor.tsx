@@ -54,7 +54,7 @@ export default function LocationEditor({ table, onClose, onSaved }: {
     <dialog ref={dialogRef} aria-labelledby="location-title" aria-describedby="location-description"
       onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
       onClick={event => { if (event.target === event.currentTarget && !busy) onClose() }}
-      className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border-[1px] border-[var(--bg-border)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:max-h-[90dvh]">
+      className="fixed inset-0 m-auto max-h-[calc(92*var(--dvh))] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border-[1px] border-[var(--bg-border)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:max-h-[calc(90*var(--dvh))]">
       <header className="sticky top-0 z-20 flex items-start justify-between gap-4 border-b border-[var(--bg-border)] bg-[var(--bg-surface)] px-5 py-5 sm:px-6">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--primary-glow)] text-[var(--primary)]"><MapPin size={22} aria-hidden="true" /></span>
@@ -83,8 +83,10 @@ export default function LocationEditor({ table, onClose, onSaved }: {
                 onClick={event => {
                   if (busy) return
                   const rect = event.currentTarget.getBoundingClientRect()
-                  const x = center.x + event.clientX - rect.left - rect.width / 2
-                  const y = center.y + event.clientY - rect.top - rect.height / 2
+                  // Screen pixels → map pixels (the dashboard may be zoomed on wide screens).
+                  const scale = rect.width ? event.currentTarget.offsetWidth / rect.width : 1
+                  const x = center.x + (event.clientX - rect.left - rect.width / 2) * scale
+                  const y = center.y + (event.clientY - rect.top - rect.height / 2) * scale
                   const size = 256 * 2 ** zoom
                   setLongitude((((x / size * 360 + 180) % 360 + 360) % 360 - 180).toFixed(6))
                   setLatitude((Math.atan(Math.sinh(Math.PI * (1 - 2 * y / size))) * 180 / Math.PI).toFixed(6))

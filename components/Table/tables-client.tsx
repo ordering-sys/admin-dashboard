@@ -3,7 +3,7 @@
 import { notify } from '@/components/Toast'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Plus, Download, Trash2, RefreshCw, Eye, QrCode, MapPin, Search, X, ArrowUpRight, Printer, ShieldCheck, AlertCircle, LoaderCircle, Check } from 'lucide-react'
+import { Plus, Download, Trash2, RefreshCw, Eye, QrCode, MapPin, Search, X, ArrowUpRight, Printer, AlertCircle, LoaderCircle } from 'lucide-react'
 import QRCode from 'qrcode'
 import LocationEditor from './location-editor'
 import { addTable, listTables, removeTable, rotateTableToken } from '@/app/actions/tables'
@@ -97,7 +97,6 @@ export default function TablesClient() {
   }
 
   const filteredTables = tables.filter(table => table.number.toLowerCase().includes(search.trim().toLowerCase()))
-  const locationCount = tables.filter(table => table.latitude != null && table.longitude != null).length
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -147,7 +146,7 @@ function TableDialog({ children, titleId, onClose }: { children: ReactNode; titl
     return () => { dialog?.close(); document.body.style.overflow = previousOverflow }
   }, [])
   return <dialog ref={ref} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}
-    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl border-[1px] border-[var(--bg-border)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/55 backdrop:backdrop-blur-sm">
+    className="fixed inset-0 m-auto max-h-[calc(90*var(--dvh))] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl border-[1px] border-[var(--bg-border)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/55 backdrop:backdrop-blur-sm">
     {children}
   </dialog>
 }

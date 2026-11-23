@@ -161,10 +161,11 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       if (!stopped) timer = setTimeout(poll, 4000)
     }
     void poll()
+    const requests = requestRef
     return () => {
       stopped = true
       clearTimeout(timer)
-      requestRef.current++
+      requests.current++ // invalidates a request still in flight
     }
   }, [loadOrders])
 
@@ -460,7 +461,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
   }
 
   return (
-    <div className={`min-h-screen ${bg} ${textPrimary} ${isKitchen ? 'p-4 sm:p-6' : 'p-4'}`}>
+    <div className={`min-h-[calc(100*var(--vh))] ${bg} ${textPrimary} ${isKitchen ? 'p-4 sm:p-6' : 'p-4'}`}>
       <div className="mx-auto max-w-[1600px] space-y-5">
 
         {/* ── Header ── */}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
-import { ChevronRight, Coffee, ShieldCheck, X } from 'lucide-react'
+import { ChevronRight, ShieldCheck, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
 import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
 import { canAccess, homeForRole, type Role } from '@/lib/roles'

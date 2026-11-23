@@ -1,6 +1,24 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
+
+/* Zoom-aware viewport units. On screens wider than 1440px the whole dashboard is scaled with
+   CSS zoom (lib/page-scale.ts sets zoom and --page-zoom on <html>); zoom does not adjust
+   viewport units, so always size with these instead of raw vw/vh (a test enforces it). */
+:root {
+  --page-zoom: 1;
+  --vw: calc(1vw / var(--page-zoom));
+  --vh: calc(1vh / var(--page-zoom));
+  --dvh: calc(1dvh / var(--page-zoom));
+  --svh: calc(1svh / var(--page-zoom));
+  --lvh: calc(1lvh / var(--page-zoom));
+}
+/* Print at the page's natural size. */
+@media print {
+  html { zoom: 1 !important; }
+  :root { --page-zoom: 1 !important; }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -53,7 +71,7 @@ input, select, textarea {
   --danger: #f87171; --info: #80b4ff; --shadow: 0 8px 30px rgb(0 0 0 / 12%);
   --scrollbar-thumb: color-mix(in srgb, var(--text-secondary) 55%, var(--bg-surface));
   --scrollbar-thumb-hover: color-mix(in srgb, var(--text-secondary) 80%, var(--bg-surface));
-  min-height: 100dvh; background: var(--bg-base); color: var(--text-primary);
+  min-height: calc(100 * var(--dvh)); background: var(--bg-base); color: var(--text-primary);
   font-family: 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; font-size: 14px; line-height: 1.6;
   color-scheme: dark;
 }
@@ -133,7 +151,7 @@ input, select, textarea {
 .admin-profile strong { font-size: 12px; }.admin-profile small { display: block; font-size: 10px; color: var(--text-secondary); }
 .admin-profile > button { margin-left: auto; flex-shrink: 0; font-size: 0; gap: 0; color: var(--text-secondary); justify-content: center; border: 1px solid var(--bg-border); border-radius: 10px; background: var(--bg-surface); }
 .admin-profile > button:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
-.admin-body { margin-left: 280px; min-height: 100dvh; display: flex; flex-direction: column; transition: margin-left .18s ease; }
+.admin-body { margin-left: 280px; min-height: calc(100 * var(--dvh)); display: flex; flex-direction: column; transition: margin-left .18s ease; }
 .admin-topbar { position: sticky; top: 0; z-index: 30; min-height: 92px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 38px; border-bottom: 1px solid var(--bg-border); background: color-mix(in srgb, var(--bg-surface) 94%, transparent); backdrop-filter: blur(16px); }
 .admin-page-location { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .admin-page-heading { min-width: 0; }
@@ -151,11 +169,11 @@ input, select, textarea {
 .admin-site-link:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 .admin-content { padding: 36px 38px 48px; flex: 1; min-width: 0; width: 100%; max-width: 1600px; margin-inline: auto; }
 .admin-content h1 { font-family: 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; letter-spacing: -.025em; line-height: 1.2; }
-.admin-content > div > h1, .admin-content > div > div > div > h1 { font-size: clamp(26px, 3vw, 34px); }
+.admin-content > div > h1, .admin-content > div > div > div > h1 { font-size: clamp(26px, calc(3 * var(--vw)), 34px); }
 .admin-footer { padding: 20px 38px; border-top: 1px solid var(--bg-border); display: flex; justify-content: space-between; gap: 10px; color: var(--text-secondary); font-size: 10px; }
 .admin-scrim { display: none; }
 .admin-hero { position: relative; display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; overflow: hidden; border-radius: 20px; border: 1px solid var(--bg-border); background: radial-gradient(ellipse at 85% 40%, var(--primary-glow), transparent 60%), var(--bg-surface); padding: 44px; }
-.admin-hero h1 { font: 600 clamp(32px, 3.8vw, 50px)/1.2 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; margin: 18px 0; }
+.admin-hero h1 { font: 600 clamp(32px, calc(3.8 * var(--vw)), 50px)/1.2 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; margin: 18px 0; }
 .admin-hero p { color: var(--text-secondary); font-size: 12px; max-width: 370px; line-height: 1.9; margin-bottom: 25px; }
 .admin-primary { display: inline-flex; align-items: center; justify-content: center; gap: 13px; background: linear-gradient(135deg, var(--primary-light), var(--primary-dark)); color: var(--text-invert); border-radius: 10px; padding: 12px 20px; min-height: 44px; font-size: 12px; font-weight: 600; box-shadow: 0 5px 20px var(--primary-glow); }
 .admin-primary:hover { filter: brightness(1.1); }
@@ -236,7 +254,7 @@ input, select, textarea {
   .admin-workspace[data-sidebar='collapsed'] .admin-sidebar-role-copy { display: none; }
 }
 @media (max-width: 767px) {
-  .admin-sidebar { width: min(320px, calc(100vw - 24px)); padding: 20px 16px max(20px, env(safe-area-inset-bottom)); transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility .22s; box-shadow: 12px 0 50px rgb(0 0 0 / 18%); }
+  .admin-sidebar { width: min(320px, calc(calc(100 * var(--vw)) - 24px)); padding: 20px 16px max(20px, env(safe-area-inset-bottom)); transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility .22s; box-shadow: 12px 0 50px rgb(0 0 0 / 18%); }
   .admin-sidebar.is-open { transform: translateX(0); visibility: visible; }
   .admin-brand-row { padding-bottom: 20px; margin-bottom: 20px; }.admin-brand { flex: 1; }.admin-brand strong { font-size: 18px; }.admin-brand-icon { width: 40px; height: 40px; }.admin-brand small { font-size: 7px; }
   .admin-body { margin-left: 0; }.admin-mobile-toggle, .admin-drawer-close { display: grid; }
@@ -245,7 +263,7 @@ input, select, textarea {
   .admin-topbar { padding: 12px 16px; min-height: 80px; gap: 10px; }.admin-breadcrumb { font-size: 9px; gap: 5px; }.admin-page-title { font-size: 16px; }.admin-role { display: none; }.admin-topbar-actions { gap: 8px; }
   .admin-site-link { padding: 10px; min-width: 44px; }.admin-site-link span { display: none; }
   .admin-content { padding: 24px 16px 32px; }.admin-hero { grid-template-columns: 1fr; padding: 28px 24px; }.admin-hero h1 { font-size: 36px; }.admin-hero-art { display: none; }.admin-section-heading h2 { font-size: 24px; }.admin-section-note { display: none; }.admin-action-grid { gap: 14px; }.admin-action-card { padding: 20px; }.admin-action-card h3 { font-size: 15px; }.admin-getting-started { padding: 24px; }.admin-footer { padding: 18px 16px; }.admin-footer > :last-child { display: none; }
-  .admin-content .flex.items-center.justify-between.mb-8 { flex-wrap: wrap; gap: 16px; }.admin-workspace .fixed.inset-0 > .bg-white { max-height: 90dvh; overflow-y: auto; margin: 12px; }
+  .admin-content .flex.items-center.justify-between.mb-8 { flex-wrap: wrap; gap: 16px; }.admin-workspace .fixed.inset-0 > .bg-white { max-height: calc(90 * var(--dvh)); overflow-y: auto; margin: 12px; }
 }
 @media (max-height: 600px) {
   .admin-sidebar { padding-top: 12px; padding-bottom: 12px; }
@@ -309,7 +327,7 @@ input, select, textarea {
 .admin-workspace .telegram-setup .telegram-field :is(input, select):focus { outline: none; }
 .admin-workspace .telegram-setup .telegram-field select { padding-right: 12px; }
 
-.admin-toast-viewport { position: fixed; z-index: 100; top: 16px; right: 16px; width: min(360px, calc(100vw - 32px)); display: grid; gap: 10px; pointer-events: none; }
+.admin-toast-viewport { position: fixed; z-index: 100; top: 16px; right: 16px; width: min(360px, calc(calc(100 * var(--vw)) - 32px)); display: grid; gap: 10px; pointer-events: none; }
 .admin-toast { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--bg-border); border-radius: 16px; background: var(--bg-card); color: var(--text-primary); box-shadow: 0 12px 40px rgb(0 0 0 / 18%); pointer-events: auto; animation: admin-toast-in .25s ease both; }
 .admin-toast.is-leaving { animation: admin-toast-out .2s ease both; }
 .admin-toast-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; }
@@ -357,7 +375,7 @@ input, select, textarea {
 .admin-toggle-arrow.is-collapsed { transform: translateX(-2px) rotate(225deg); }
 @media (prefers-reduced-motion: reduce) { .admin-toggle-arrow, .admin-brand-toggle { transition: none; } }
 
-.menu-editor-sheet { position: fixed; inset: 0 0 0 auto; width: min(100%, 680px); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; overflow-y: auto; border: 0; border-left: 1px solid var(--bg-border); border-radius: 0; box-shadow: -16px 0 48px rgb(0 0 0 / 18%); animation: menu-sheet-enter .28s cubic-bezier(.22, 1, .36, 1) both; }
+.menu-editor-sheet { position: fixed; inset: 0 0 0 auto; width: min(100%, 680px); max-width: 100%; height: calc(100 * var(--dvh)); max-height: calc(100 * var(--dvh)); margin: 0; padding: 0; overflow-y: auto; border: 0; border-left: 1px solid var(--bg-border); border-radius: 0; box-shadow: -16px 0 48px rgb(0 0 0 / 18%); animation: menu-sheet-enter .28s cubic-bezier(.22, 1, .36, 1) both; }
 .menu-editor-sheet::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(3px); animation: menu-sheet-backdrop .25s ease both; }
 @keyframes menu-sheet-enter { from { opacity: .75; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
 @keyframes menu-sheet-backdrop { from { opacity: 0; } to { opacity: 1; } }

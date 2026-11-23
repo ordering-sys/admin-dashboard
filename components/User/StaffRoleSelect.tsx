@@ -45,7 +45,10 @@ export function StaffRoleSelect({ value, onChange, includeAdmin = false, disable
     const trigger = triggerRef.current?.getBoundingClientRect()
     const dialog = rootRef.current?.closest('dialog')?.getBoundingClientRect()
     const lowerEdge = Math.min(window.innerHeight - 12, dialog?.bottom ?? window.innerHeight)
-    setOpenUp(Boolean(trigger && lowerEdge - trigger.bottom < options.length * 62 + 24 && trigger.top > options.length * 62 + 24))
+    // The menu's height in screen pixels (the dashboard may be zoomed on wide screens).
+    const zoom = trigger && triggerRef.current?.offsetHeight ? trigger.height / triggerRef.current.offsetHeight : 1
+    const menuHeight = (options.length * 62 + 24) * zoom
+    setOpenUp(Boolean(trigger && lowerEdge - trigger.bottom < menuHeight && trigger.top > menuHeight))
     setOpen(true)
   }
 
