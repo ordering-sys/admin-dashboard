@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Bilingual } from '@/lib/i18n'
 
 /** Days a shop keeps working after its period end. Keep in sync with PLAN-ENFORCEMENT-SETUP.sql. */
 export const SUBSCRIPTION_GRACE_DAYS = 3
@@ -39,8 +40,8 @@ export const getRestaurantPlan = cache(async (restaurantId: string): Promise<Res
 })
 
 /** Message for a blocked action, or null when the plan allows it. */
-export function planBlockMessage(result: RestaurantPlanResult): string | null {
-  if (result.error) return 'Unable to check your subscription. Please try again.'
-  if (!result.plan) return 'Your subscription has ended. Please contact us to renew.'
+export function planBlockMessage(result: RestaurantPlanResult): Bilingual | null {
+  if (result.error) return { en: 'Unable to check your subscription. Please try again.', km: 'មិនអាចពិនិត្យការជាវរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។' }
+  if (!result.plan) return { en: 'Your subscription has ended. Please contact us to renew.', km: 'ការជាវរបស់អ្នកបានផុតកំណត់។ សូមទាក់ទងយើងដើម្បីបន្ត។' }
   return null
 }

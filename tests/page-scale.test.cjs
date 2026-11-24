@@ -13,13 +13,13 @@ function loadPageScale() {
   return mod.exports
 }
 
-const { pageZoomFor, browserZoomFor, PAGE_SCALE_BOOT_SCRIPT, MAX_PAGE_ZOOM, BROWSER_ZOOM_LEVELS } = loadPageScale()
+const { pageZoomFor, browserZoomFor, scaleMediaText, PAGE_SCALE_BOOT_SCRIPT, MAX_PAGE_ZOOM, BROWSER_ZOOM_LEVELS, ZOOM_IN_LIMIT } = loadPageScale()
 
 /** How big the design looks on screen (browser zoom × page zoom) for a window naturalWidth × naturalHeight at 100%. */
-const visualScale = (naturalWidth, level, naturalHeight = Infinity) => level * pageZoomFor(naturalWidth / level, naturalWidth, true, naturalHeight / level)
+const visualScale = (naturalWidth, level) => level * pageZoomFor(naturalWidth / level, naturalWidth, true)
 
 /** Run the inline head script against a fake browser; returns the styles it set and a resize trigger. */
-function runBootScript({ width, outer = width, finePointer = true, inFrame = false, zoomSupported = true }) {
+function runBootScript({ width, outer = width, finePointer = true, inFrame = false, zoomSupported = true, mediaRules = [] }) {
   const styles = {}
   let onResize = null
   const window = {
@@ -31,24 +31,27 @@ function runBootScript({ width, outer = width, finePointer = true, inFrame = fal
     CSS: { supports: (property) => property === 'zoom' && zoomSupported },
     addEventListener: (type, listener) => { if (type === 'resize') onResize = listener },
     requestAnimationFrame: callback => { callback(); return 1 },
+    setTimeout: callback => { callback(); return 1 },
+    clearTimeout: () => {},
   }
   const style = {
     setProperty: (name, value) => { styles[name] = value },
     removeProperty: name => { delete styles[name] },
   }
-  const document = { documentElement: { style } }
+  const listeners = {}
+  const document = { documentElement: { style }, styleSheets: [{ cssRules: mediaRules }], addEventListener: (type, listener) => { listeners[type] = listener } }
   new Function('window', 'document', 'CSS', PAGE_SCALE_BOOT_SCRIPT)(window, document, window.CSS)
-  return { styles, resize: (newWidth, newOuter = newWidth) => { window.innerWidth = newWidth; window.outerWidth = newOuter; onResize?.() } }
+  return { styles, fire: type => listeners[type]?.({ target: null }), resize: (newWidth, newOuter = newWidth) => { window.innerWidth = newWidth; window.outerWidth = newOuter; onResize?.() } }
 }
 
-test('the dashboard is never scaled up to the 1440px design width', () => {
-  for (const width of [320, 390, 768, 1024, 1280, 1440]) assert.equal(pageZoomFor(width), 1, String(width))
+test('the dashboard is never scaled at 100% up to 1920px wide', () => {
+  for (const width of [320, 390, 768, 1024, 1280, 1366, 1440, 1600, 1920]) assert.equal(pageZoomFor(width), 1, String(width))
 })
 
 test('wider screens and zoomed-out browsers scale the whole page in proportion', () => {
-  assert.equal(pageZoomFor(1920), 1.333)
-  assert.equal(pageZoomFor(2880), 2)
-  assert.equal(pageZoomFor(3840), 2.667)
+  assert.equal(pageZoomFor(2560), 1.333)
+  assert.equal(pageZoomFor(2880), 1.5)
+  assert.equal(pageZoomFor(3840), 2)
   assert.equal(pageZoomFor(100000), MAX_PAGE_ZOOM)
 })
 
@@ -60,41 +63,52 @@ test('the browser zoom level is read from the window and snapped to real zoom st
 })
 
 test('Ctrl − at 90% and 80% shrinks like any site, then holds so the page never turns tiny', () => {
-  for (const [width, base] of [[1920, 1920 / 1440], [1366, 1]]) {
+  for (const [width, base] of [[2560, 2560 / 1920], [1920, 1], [1366, 1]]) {
     assert.ok(Math.abs(visualScale(width, 0.9) - base * 0.9) < 0.01, `${width} at 90%`)
     assert.ok(Math.abs(visualScale(width, 0.8) - base * 0.8) < 0.01, `${width} at 80%`)
     for (const level of [0.75, 0.67, 0.5, 0.33, 0.25]) assert.ok(Math.abs(visualScale(width, level) - base * 0.8) < 0.01, `${width} at ${level} holds the 80% size`)
   }
 })
 
-test('Ctrl + on a big screen grows by the same steps as a normal site, not runaway', () => {
-  assert.ok(Math.abs(visualScale(1920, 2) - (1920 / 1440 + 1)) < 0.01)
-  assert.ok(Math.abs(visualScale(1366, 1.5) - 1.5) < 0.01, 'a laptop zooms exactly like any site')
+test('Ctrl + grows the page at 110% and 120%, like any site', () => {
+  for (const [width, base] of [[1366, 1], [1920, 1], [2560, 2560 / 1920]]) {
+    assert.ok(Math.abs(visualScale(width, 1.1) - (base + 0.1)) < 0.01, `${width} at 110%`)
+    assert.ok(visualScale(width, 1.1) > visualScale(width, 1) * 1.04, `${width}: 110% is visibly bigger than 100%`)
+  }
 })
 
-test('zooming in grows the page smoothly at every step, with no dead zone', () => {
-  for (const width of [1366, 1920, 2560]) {
-    let previous = 0
-    for (const level of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
-      const scale = visualScale(width, level)
-      assert.ok(scale > previous * 1.04, `${width} window: ${level} is visibly bigger than the step before`)
-      previous = scale
+test('Ctrl + stops at 120%: 125% up to 500% look exactly like 120%', () => {
+  assert.equal(ZOOM_IN_LIMIT, 1.2)
+  for (const [width, base] of [[1366, 1], [1920, 1], [2560, 2560 / 1920]]) {
+    for (const level of [1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]) {
+      assert.ok(Math.abs(visualScale(width, level) - (base + 0.2)) < 0.01, `${width} at ${level * 100}% holds the 120% size`)
     }
   }
 })
 
-test('heavy zoom in (300%, 500%) holds a usable page instead of breaking the layout', () => {
-  const base = 1920 / 1440
-  const atMost = visualScale(1920, 2, 950)
-  for (const level of [3, 4, 5]) {
-    const scale = visualScale(1920, level, 950)
-    assert.ok(Math.abs(scale - atMost) < 0.01, `1920 × 950 at ${level * 100}% holds the 200% size`)
-    assert.ok(scale <= base + 1 + 0.01)
-    assert.ok(950 / scale >= 400 - 1, 'at least 400 CSS px of page stays visible')
+test('the page keeps the layout of its own width at every zoom (media queries scaled with it)', () => {
+  assert.equal(scaleMediaText('(width >= 64rem)', 0.24), '(width >= 245.76px)')
+  assert.equal(scaleMediaText('(min-width: 768px) and (max-width: 1023px)', 2), '(min-width: 1536px) and (max-width: 2046px)')
+  assert.equal(scaleMediaText('(prefers-reduced-motion: reduce)', 2), '(prefers-reduced-motion: reduce)')
+  assert.equal(scaleMediaText('(width >= 40em)', 1), '(width >= 640px)')
+  // A held page at 500% on a 1920 screen: the browser is 384px wide, the page 1600px. The lg
+  // breakpoint (64rem) must still apply, and does once scaled by the page zoom.
+  const inner = 1920 / 5
+  const zoom = pageZoomFor(inner, 1920, true)
+  const threshold = parseFloat(scaleMediaText('64rem', zoom))
+  assert.ok(inner >= threshold, 'desktop layout at 500%')
+  assert.ok(Math.round(inner / zoom) >= 1024)
+})
+
+test('Ctrl + never shrinks the page as it goes up', () => {
+  for (const natural of [1366, 1920, 2560]) {
+    let previous = 0
+    for (const level of BROWSER_ZOOM_LEVELS.filter(level => level >= 1)) {
+      const scale = visualScale(natural, level)
+      assert.ok(scale >= previous - 0.005, `${natural} at ${level * 100}%`)
+      previous = scale
+    }
   }
-  const laptop = visualScale(1366, 5, 650)
-  assert.ok(650 / laptop >= 400 - 1, 'a short laptop window keeps 400 CSS px of page visible')
-  assert.ok(visualScale(1366, 1.5, 650) > visualScale(1366, 1.25, 650) * 1.04, '150% still grows on a short laptop window')
 })
 
 test('phones and tablets are never zoom-locked', () => {
@@ -103,19 +117,26 @@ test('phones and tablets are never zoom-locked', () => {
 })
 
 test('the head script applies the same rule and follows window resizes', () => {
-  const zoomedOut = runBootScript({ width: 3840, outer: 1920 })
-  assert.equal(zoomedOut.styles.zoom, '2.133', 'Ctrl − to 50% on a 1920 window holds the 80% size')
-  zoomedOut.resize(1920 / 1.25, 1920)
-  assert.equal(zoomedOut.styles.zoom, '1.267', 'Ctrl + to 125% grows gently on top of the window scale')
+  const zoomedOut = runBootScript({ width: 5120, outer: 2560 })
+  assert.equal(zoomedOut.styles.zoom, '2.133', 'Ctrl − to 50% on a 2560 window holds the 80% size')
+  zoomedOut.resize(2560 / 1.25, 2560)
+  assert.equal(zoomedOut.styles.zoom, '1.227', 'Ctrl + to 125% holds the 120% size on top of the window scale')
   assert.deepEqual(runBootScript({ width: 1366, outer: 683, finePointer: false }).styles, {}, 'no zoom-out lock without a mouse')
   assert.deepEqual(runBootScript({ width: 1280, outer: 1920, inFrame: true }).styles, {}, 'a preview frame inside a wider window is not a zoom')
   const laptop = runBootScript({ width: 1366 })
   assert.deepEqual(laptop.styles, {})
-  const monitor = runBootScript({ width: 2880 })
-  assert.equal(monitor.styles.zoom, '2')
-  assert.equal(monitor.styles['--page-zoom'], '2')
+  const lg = { media: { mediaText: '(width >= 64rem)' }, cssRules: [] }
+  const reduced = { media: { mediaText: '(prefers-reduced-motion: reduce)' }, cssRules: [] }
+  const monitor = runBootScript({ width: 2880, mediaRules: [lg, reduced] })
+  assert.equal(lg.media.mediaText, '(width >= 1536px)', 'breakpoints follow the page while it is scaled')
+  assert.equal(reduced.media.mediaText, '(prefers-reduced-motion: reduce)')
+  monitor.fire('DOMContentLoaded')
+  assert.equal(lg.media.mediaText, '(width >= 1536px)', 'collecting the stylesheets again never scales a rule twice')
+  assert.equal(monitor.styles.zoom, '1.5')
+  assert.equal(monitor.styles['--page-zoom'], '1.5')
   monitor.resize(1200)
   assert.deepEqual(monitor.styles, {}, 'shrinking the window back removes the scale')
+  assert.equal(lg.media.mediaText, '(width >= 64rem)', 'and restores the original breakpoints')
   assert.deepEqual(runBootScript({ width: 2880, zoomSupported: false }).styles, {}, 'browsers without CSS zoom are left alone')
 })
 

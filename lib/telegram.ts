@@ -3,6 +3,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { telegramApi } from '@/lib/telegram-api'
 import { decryptTelegramToken, readTelegramSettings } from '@/lib/telegram-settings'
 
+/** Escape text placed inside an HTML-mode Telegram message (table names, URLs, notes …). */
+export function escapeTelegramHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
+}
+
 /** All chats that should receive alerts (deduplicated). */
 export function getTelegramAlertChatIds(): string[] {
   const ids = [

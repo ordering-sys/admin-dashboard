@@ -38,9 +38,9 @@ export interface Order {
 }
 
 export const ORDER_STATUS_LABELS = {
-  pending: { km: 'កំពុងទទួល...', en: 'Received', color: 'blue' },
-  preparing: { km: 'កំពុងចម្អិន...', en: 'Preparing', color: 'yellow' },
-  ready: { km: 'រួចរាល់! 🎉', en: 'Ready', color: 'green' },
-  completed: { km: 'ចប់សាច់', en: 'Completed', color: 'gray' },
+  pending: { km: 'បានទទួល', en: 'Received', color: 'blue' },
+  preparing: { km: 'កំពុងរៀបចំ', en: 'Preparing', color: 'yellow' },
+  ready: { km: 'រួចរាល់', en: 'Ready', color: 'green' },
+  completed: { km: 'បានបញ្ចប់', en: 'Completed', color: 'gray' },
   cancelled: { km: 'បានបោះបង់', en: 'Cancelled', color: 'red' }
 } as const

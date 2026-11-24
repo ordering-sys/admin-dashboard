@@ -1,6 +1,6 @@
 'use server'
 
-import { sendRestaurantTelegram } from '@/lib/telegram'
+import { escapeTelegramHtml, sendRestaurantTelegram } from '@/lib/telegram'
 import { getTenantActor, tenantData } from '@/lib/tenant'
 import { ownerSiteHref } from '@/lib/owner-site'
 import {
@@ -8,11 +8,13 @@ import {
   nextOrderStatus,
   type ActiveOrderStatus,
 } from '@/lib/kds/helpers'
+import { getT } from '@/lib/i18n-server'
 
 export async function advanceOrderStatus(orderId: string) {
+  const t = await getT()
   const actor = await getTenantActor(['admin', 'chef', 'cashier'])
-  if (!actor) return { success: false as const, error: 'Forbidden' }
-  if (typeof orderId !== 'string' || !orderId) return { success: false as const, error: 'Invalid order' }
+  if (!actor) return { success: false as const, error: t('You do not have permission to do this.', 'អ្នកគ្មានសិទ្ធិធ្វើសកម្មភាពនេះទេ។') }
+  if (typeof orderId !== 'string' || !orderId) return { success: false as const, error: t('Invalid order', 'ការកុម្ម៉ង់មិនត្រឹមត្រូវ') }
   const db = tenantData(actor)
 
   const { data: order, error } = await db
@@ -22,11 +24,11 @@ export async function advanceOrderStatus(orderId: string) {
 
   if (error || !order) {
     console.error('advanceOrderStatus fetch failed:', error)
-    return { success: false as const, error: 'Order not found' }
+    return { success: false as const, error: t('Order not found', 'រកមិនឃើញការកុម្ម៉ង់') }
   }
 
   if (!ACTIVE_ORDER_STATUSES.includes(order.status as ActiveOrderStatus)) {
-    return { success: false as const, error: 'Invalid status' }
+    return { success: false as const, error: t('Invalid status', 'ស្ថានភាពមិនត្រឹមត្រូវ') }
   }
 
   const previousStatus = order.status as ActiveOrderStatus
@@ -40,7 +42,7 @@ export async function advanceOrderStatus(orderId: string) {
 
   if (updateError || !updated) {
     console.error('advanceOrderStatus update failed:', updateError)
-    return { success: false as const, error: 'Update failed' }
+    return { success: false as const, error: t('Update failed', 'ការធ្វើបច្ចុប្បន្នភាពបានបរាជ័យ') }
   }
 
   if (previousStatus === 'preparing' && next === 'ready') {
@@ -49,8 +51,8 @@ export async function advanceOrderStatus(orderId: string) {
     await sendRestaurantTelegram(actor.restaurantId,
       `✅ <b>រួចរាល់ / Order ready</b>\n\n` +
         `📋 Order #${orderId.slice(0, 8)}\n` +
-        `🪑 តុ / Table: ${order.table_id}\n` +
-        (trackingUrl ? `\n🔗 Tracking: ${trackingUrl}` : '')
+        `🪑 តុ / Table: ${escapeTelegramHtml(String(order.table_id))}\n` +
+        (trackingUrl ? `\n🔗 Tracking: ${escapeTelegramHtml(trackingUrl)}` : '')
     )
   }
 
