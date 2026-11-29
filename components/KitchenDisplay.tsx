@@ -25,6 +25,10 @@ import {
 } from '@/lib/kds/helpers'
 import { playNewOrderChime } from '@/lib/kds/sound'
 import type { Role } from '@/lib/roles'
+import { useI18n } from '@/components/LanguageProvider'
+import { cambodiaDate, formatCambodiaDateTime, formatCambodiaTime, formatDate } from '@/lib/calendar'
+import { OrderColumnBones, SkeletonRegion } from '@/components/PageSkeleton'
+import type { Bilingual } from '@/lib/i18n'
 
 type KitchenDisplayProps = Readonly<{
   variant?: 'kitchen' | 'embedded'
@@ -37,7 +41,7 @@ const STATUS_TOKENS: Record<
   {
     border: string
     pill: string
-    pillText: string
+    pillText: Bilingual
     dot: string
     action: string
     actionText: string
@@ -49,7 +53,7 @@ const STATUS_TOKENS: Record<
   pending: {
     border: 'border-l-blue-400',
     pill: 'bg-blue-50 text-blue-600 ring-1 ring-blue-200',
-    pillText: 'New Order',
+    pillText: { en: 'New Order', km: 'ការកុម្ម៉ង់ថ្មី' },
     dot: 'bg-blue-400',
     action: 'bg-blue-600 hover:bg-blue-500',
     actionText: 'text-white',
@@ -60,7 +64,7 @@ const STATUS_TOKENS: Record<
   preparing: {
     border: 'border-l-amber-400',
     pill: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200',
-    pillText: 'In Kitchen',
+    pillText: { en: 'In Kitchen', km: 'កំពុងរៀបចំ' },
     dot: 'bg-amber-400',
     action: 'bg-amber-500 hover:bg-amber-400',
     actionText: 'text-slate-900',
@@ -71,7 +75,7 @@ const STATUS_TOKENS: Record<
   ready: {
     border: 'border-l-emerald-400',
     pill: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200',
-    pillText: 'Ready',
+    pillText: { en: 'Ready', km: 'រួចរាល់' },
     dot: 'bg-emerald-400',
     action: 'bg-emerald-600 hover:bg-emerald-500',
     actionText: 'text-white',
@@ -81,10 +85,10 @@ const STATUS_TOKENS: Record<
   },
 }
 
-const ACTION_LABELS: Record<ActiveOrderStatus, string> = {
-  pending: 'Start preparing',
-  preparing: 'Mark ready',
-  ready: 'Complete order',
+const ACTION_LABELS: Record<ActiveOrderStatus, Bilingual> = {
+  pending: { en: 'Start preparing', km: 'ចាប់ផ្តើមរៀបចំ' },
+  preparing: { en: 'Mark ready', km: 'សម្គាល់ថារួចរាល់' },
+  ready: { en: 'Complete order', km: 'បញ្ចប់ការកុម្ម៉ង់' },
 }
 
 const escapeHtml = (value: unknown) =>
@@ -95,9 +99,10 @@ const escapeHtml = (value: unknown) =>
   )
 
 export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: KitchenDisplayProps) {
+  const { lang, t } = useI18n()
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [loadError, setLoadError] = useState<Bilingual | null>(null)
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [clock, setClock] = useState(() => new Date())
@@ -135,7 +140,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       )
       if (hasLoadedRef.current && newPending.length && soundEnabledRef.current) playNewOrderChime()
       hasLoadedRef.current = true
-      setLoadError('')
+      setLoadError(null)
       setOrders(list)
       setSelectedOrder((prev) => {
         if (!prev) return null
@@ -147,7 +152,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       console.error('Failed to load kitchen orders:', err)
       setOrders([])
       knownPendingRef.current.clear()
-      setLoadError('Unable to load orders. Check your restaurant access and try again.')
+      setLoadError({ en: 'Unable to load orders. Check your restaurant access and try again.', km: 'មិនអាចផ្ទុកការកុម្ម៉ង់បានទេ។ សូមពិនិត្យសិទ្ធិចូលប្រើភោជនីយដ្ឋាន ហើយព្យាយាមម្តងទៀត។' })
     } finally {
       if (req === requestRef.current) setLoading(false)
     }
@@ -161,10 +166,11 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       if (!stopped) timer = setTimeout(poll, 4000)
     }
     void poll()
+    const requests = requestRef
     return () => {
       stopped = true
       clearTimeout(timer)
-      requestRef.current++
+      requests.current++ // invalidates a request still in flight
     }
   }, [loadOrders])
 
@@ -186,16 +192,16 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       if (next === 'completed' || next === 'cancelled') setSelectedOrder(null)
     } catch (err) {
       console.error('Failed to update order status:', err)
-      notify('error', 'Could not update order. Please try again.')
+      notify('error', t('Could not update order. Please try again.', 'មិនអាចធ្វើបច្ចុប្បន្នភាពការកុម្ម៉ង់បានទេ។ សូមព្យាយាមម្តងទៀត។'))
     } finally {
       setUpdatingId(null)
     }
   }
 
   async function printTicket(order: Order) {
-    const date = new Date(order.created_at)
-    const dateStr = date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })
-    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    // Cambodia time with built-in Khmer names (browsers may lack Khmer date data or sit in another timezone).
+    const dateStr = formatDate(cambodiaDate(order.created_at), lang, { withYear: true })
+    const timeStr = formatCambodiaTime(order.created_at, lang)
     const shortId = order.id.slice(0, 8).toUpperCase()
 
     // Resolve the QR image as a base64 data URL via the server proxy so the
@@ -215,7 +221,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
 
     const itemRows = order.items.map((item) => {
       const notes: string[] = []
-      if (item.sugar_level != null) notes.push(`Sugar ${escapeHtml(item.sugar_level)}%`)
+      if (item.sugar_level != null) notes.push(t(`Sugar ${escapeHtml(item.sugar_level)}%`, `ស្ករ ${escapeHtml(item.sugar_level)}%`))
       if (item.notes) notes.push(escapeHtml(item.notes))
       const noteHtml = notes.length
         ? `<div class="item-note">${notes.join(' · ')}</div>`
@@ -239,21 +245,21 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
 
     const qrSection = resolvedQrDataUrl
       ? `<div class="qr-block">
-           <img src="${resolvedQrDataUrl}" alt="Payment QR code" class="qr-img" />
-           <p class="qr-label">Scan to pay</p>
+           <img src="${resolvedQrDataUrl}" alt="${escapeHtml(t('Payment QR code', 'កូដ QR សម្រាប់ទូទាត់'))}" class="qr-img" />
+           <p class="qr-label">${escapeHtml(t('Scan to pay', 'ស្កេនដើម្បីទូទាត់'))}</p>
          </div>`
       : ''
 
     const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="utf-8" />
-  <title>Receipt #${shortId}</title>
+  <title>${escapeHtml(t('Receipt', 'វិក្កយបត្រ'))} #${shortId}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: 'Courier New', Courier, monospace;
+      font-family: 'Courier New', Courier, 'Noto Sans Khmer', 'Khmer UI', monospace;
       font-size: 13px;
       color: #111;
       background: #fff;
@@ -394,9 +400,9 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
 </head>
 <body>
   <div class="header">
-    <p class="shop-label">Order Receipt</p>
+    <p class="shop-label">${escapeHtml(t('Order Receipt', 'វិក្កយបត្រការកុម្ម៉ង់'))}</p>
     <p class="order-id">#${shortId}</p>
-    <p class="table-name">Table ${escapeHtml(order.table_id)}</p>
+    <p class="table-name">${escapeHtml(t('Table', 'តុ'))} ${escapeHtml(order.table_id)}</p>
   </div>
 
   <hr class="divider-solid" />
@@ -407,8 +413,8 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
   </div>
 
   <div class="items-header">
-    <span>Item</span>
-    <span class="col-price">Amount</span>
+    <span>${escapeHtml(t('Item', 'មុខម្ហូប'))}</span>
+    <span class="col-price">${escapeHtml(t('Amount', 'ចំនួនទឹកប្រាក់'))}</span>
   </div>
 
   <div class="items-list">
@@ -417,18 +423,18 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
 
   <div class="totals">
     <div class="total-row">
-      <span>Subtotal (${order.items.length} item${order.items.length !== 1 ? 's' : ''})</span>
+      <span>${escapeHtml(t(`Subtotal (${order.items.length} item${order.items.length !== 1 ? 's' : ''})`, `សរុបរង (${order.items.length} មុខ)`))}</span>
       <span>$${subtotal.toFixed(2)}</span>
     </div>
     <div class="total-row grand">
-      <span class="label">TOTAL</span>
+      <span class="label">${escapeHtml(t('TOTAL', 'សរុប'))}</span>
       <span>$${order.total.toFixed(2)}</span>
     </div>
   </div>
 
   ${qrSection}
 
-  <p class="footer">Thank you!</p>
+  <p class="footer">${escapeHtml(t('Thank you!', 'សូមអរគុណ!'))}</p>
 </body>
 </html>`
 
@@ -443,15 +449,15 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
   }
 
   // Theme tokens
-  const bg = isKitchen ? 'bg-slate-950' : 'bg-[var(--bg-surface)]'
-  const cardBg = isKitchen ? 'bg-slate-900' : 'bg-[var(--bg-card)]'
-  const cardBorder = isKitchen ? 'border-slate-800' : 'border-[var(--bg-border)]'
-  const headerBg = isKitchen ? 'bg-slate-900 border-slate-800' : 'bg-[var(--bg-card)] border-[var(--bg-border)]'
-  const textPrimary = isKitchen ? 'text-slate-100' : 'text-[var(--text-primary)]'
-  const textMuted = isKitchen ? 'text-slate-400' : 'text-[var(--text-secondary)]'
+  const bg = isKitchen ? 'bg-slate-950' : 'bg-(--bg-surface)'
+  const cardBg = isKitchen ? 'bg-slate-900' : 'bg-(--bg-card)'
+  const cardBorder = isKitchen ? 'border-slate-800' : 'border-(--bg-border)'
+  const headerBg = isKitchen ? 'bg-slate-900 border-slate-800' : 'bg-(--bg-card) border-(--bg-border)'
+  const textPrimary = isKitchen ? 'text-slate-100' : 'text-(--text-primary)'
+  const textMuted = isKitchen ? 'text-slate-400' : 'text-(--text-secondary)'
   const ctrlBase = isKitchen
     ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-    : 'border-[var(--bg-border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-card)]'
+    : 'border-(--bg-border) bg-(--bg-elevated) text-(--text-primary) hover:bg-(--bg-card)'
 
   // Derive sheet status outside render for the nested ternary warning
   let sheetStatus: ActiveOrderStatus | null = null
@@ -460,7 +466,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
   }
 
   return (
-    <div className={`min-h-screen ${bg} ${textPrimary} ${isKitchen ? 'p-4 sm:p-6' : 'p-4'}`}>
+    <div className={`min-h-[calc(100*var(--vh))] ${bg} ${textPrimary} ${isKitchen ? 'p-4 sm:p-6' : 'p-4'}`}>
       <div className="mx-auto max-w-[1600px] space-y-5">
 
         {/* ── Header ── */}
@@ -470,9 +476,9 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
               <ChefHat size={20} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">Live Order Queue</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">{t('Live Order Queue', 'ជួរការកុម្ម៉ង់ផ្ទាល់')}</p>
               <h1 className="text-lg font-semibold leading-tight">
-                {isKitchen ? 'Kitchen Display' : 'Orders'}
+                {isKitchen ? t('Kitchen Display', 'អេក្រង់ផ្ទះបាយ') : t('Orders', 'ការកុម្ម៉ង់')}
               </h1>
             </div>
           </div>
@@ -480,31 +486,31 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
             {/* Clock — read-only badge */}
             <span className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm tabular-nums ${ctrlBase}`}>
               <Clock size={13} aria-hidden="true" className="opacity-60" />
-              {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {formatCambodiaTime(clock, lang)}
             </span>
 
             {/* Divider */}
-            <span className={`hidden sm:block h-5 w-px ${isKitchen ? 'bg-slate-700' : 'bg-[var(--bg-border)]'}`} aria-hidden="true" />
+            <span className={`hidden sm:block h-5 w-px ${isKitchen ? 'bg-slate-700' : 'bg-(--bg-border)'}`} aria-hidden="true" />
 
             {/* Sound toggle — shows active state clearly */}
             {(() => {
               const soundOnClass = isKitchen
                 ? 'border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
-                : 'border-[var(--primary)]/30 bg-[var(--primary-glow)] text-[var(--primary)] hover:opacity-80'
+                : 'border-(--primary)/30 bg-(--primary-glow) text-(--primary) hover:opacity-80'
               const soundClass = soundEnabled ? soundOnClass : ctrlBase
               return (
                 <button
                   type="button"
                   onClick={() => setSoundEnabled((v) => !v)}
                   aria-pressed={soundEnabled}
-                  title={soundEnabled ? 'Mute order alerts' : 'Unmute order alerts'}
+                  title={soundEnabled ? t('Mute order alerts', 'បិទសំឡេងជូនដំណឹងការកុម្ម៉ង់') : t('Unmute order alerts', 'បើកសំឡេងជូនដំណឹងការកុម្ម៉ង់')}
                   className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors ${soundClass}`}
                 >
                   {soundEnabled
                     ? <Bell size={14} aria-hidden="true" />
                     : <BellOff size={14} aria-hidden="true" />}
                   <span className="hidden sm:inline text-xs">
-                    {soundEnabled ? 'Sound on' : 'Muted'}
+                    {soundEnabled ? t('Sound on', 'បើកសំឡេង') : t('Muted', 'បិទសំឡេង')}
                   </span>
                 </button>
               )
@@ -515,8 +521,8 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
               type="button"
               onClick={() => { if (soundEnabled) playNewOrderChime() }}
               disabled={!soundEnabled}
-              title="Preview alert sound"
-              aria-label="Preview alert sound"
+              title={t('Preview alert sound', 'សាកស្តាប់សំឡេងជូនដំណឹង')}
+              aria-label={t('Preview alert sound', 'សាកស្តាប់សំឡេងជូនដំណឹង')}
               className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-medium disabled:opacity-30 transition-colors ${ctrlBase}`}
             >
               <Volume2 size={14} aria-hidden="true" />
@@ -533,7 +539,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
                 className={loading ? 'animate-spin motion-reduce:animate-none' : ''}
                 aria-hidden="true"
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t('Refresh', 'ផ្ទុកឡើងវិញ')}</span>
             </button>
           </div>
         </header>
@@ -541,7 +547,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
         {/* ── Status summary pills ── */}
         <div className="flex flex-wrap items-center gap-2">
           <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold ${cardBg} ${cardBorder} ${textPrimary}`}>
-            All
+            {t('All', 'ទាំងអស់')}
             <span className="rounded-full bg-slate-500/20 px-2 py-0.5 text-xs font-bold">
               {orders.length}
             </span>
@@ -552,7 +558,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium ${cardBg} ${cardBorder} ${textMuted}`}
             >
               <span className={`size-2 rounded-full ${STATUS_TOKENS[s].dot}`} aria-hidden="true" />
-              {KDS_STATUS_LABELS[s].en}
+              {t(KDS_STATUS_LABELS[s])}
               <span className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${STATUS_TOKENS[s].pill}`}>
                 {grouped[s].length}
               </span>
@@ -563,13 +569,16 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
         {/* ── Error banner ── */}
         {loadError && (
           <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
-            {loadError}
+            {t(loadError)}
           </p>
         )}
 
         {/* ── Order columns ── */}
         {loading && orders.length === 0 ? (
-          <output className={`block py-16 text-center text-sm ${textMuted}`}>Loading orders…</output>
+          isKitchen
+            ? <output className={`block py-16 text-center text-sm ${textMuted}`}>{t('Loading orders…', 'កំពុងផ្ទុកការកុម្ម៉ង់…')}</output>
+            /* Same bones as the route skeleton (app/(admin)/kds/loading.tsx), so the hand-over doesn't jump. */
+            : <SkeletonRegion delayed={false} label={t('Loading orders…', 'កំពុងផ្ទុកការកុម្ម៉ង់…')}><OrderColumnBones /></SkeletonRegion>
         ) : (
           <main className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
             {ACTIVE_ORDER_STATUSES.map((status) => {
@@ -584,15 +593,12 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
                     <div className="flex items-center gap-2">
                       <span className={`size-2.5 rounded-full ${tokens.dot}`} aria-hidden="true" />
                       <h2 id={`kds-col-${status}`} className={`text-sm font-semibold ${textPrimary}`}>
-                        {KDS_STATUS_LABELS[status].en}
-                        <span className={`ml-1.5 text-xs font-normal ${textMuted}`}>
-                          {KDS_STATUS_LABELS[status].km}
-                        </span>
+                        {t(KDS_STATUS_LABELS[status])}
                       </h2>
                     </div>
                     <span
-                      aria-label={`${grouped[status].length} orders`}
-                      className={`min-w-[1.5rem] rounded-full px-2 py-0.5 text-center text-xs font-bold ${tokens.pill}`}
+                      aria-label={t(`${grouped[status].length} orders`, `${grouped[status].length} ការកុម្ម៉ង់`)}
+                      className={`min-w-6 rounded-full px-2 py-0.5 text-center text-xs font-bold ${tokens.pill}`}
                     >
                       {grouped[status].length}
                     </span>
@@ -601,7 +607,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
                   <div className="divide-y divide-inherit">
                     {grouped[status].length === 0 ? (
                       <p className={`px-4 py-10 text-center text-sm ${textMuted}`}>
-                        No orders in this stage
+                        {t('No orders in this stage', 'គ្មានការកុម្ម៉ង់នៅដំណាក់កាលនេះទេ')}
                       </p>
                     ) : (
                       grouped[status].map((order) => (
@@ -663,6 +669,7 @@ function OrderDetailSheet({
   onAdvance,
   onPrint,
 }: OrderDetailSheetProps) {
+  const { lang, t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   // Same lifecycle as MenuItemModal — open as modal, restore focus and scroll on unmount
@@ -691,8 +698,8 @@ function OrderDetailSheet({
     (isChef && status === 'ready')
 
   let advanceTitle: string | undefined
-  if (isCashier && status !== 'ready') advanceTitle = 'Only the kitchen can advance this order'
-  else if (isChef && status === 'ready') advanceTitle = 'Only the cashier can complete orders'
+  if (isCashier && status !== 'ready') advanceTitle = t('Only the kitchen can advance this order', 'មានតែផ្ទះបាយទេ ដែលអាចបន្តការកុម្ម៉ង់នេះ')
+  else if (isChef && status === 'ready') advanceTitle = t('Only the cashier can complete orders', 'មានតែអ្នកគិតលុយទេ ដែលអាចបញ្ចប់ការកុម្ម៉ង់')
 
   const totalQty = order.items.reduce((s, i) => s + i.quantity, 0)
 
@@ -702,20 +709,20 @@ function OrderDetailSheet({
       aria-labelledby="order-sheet-heading"
       onCancel={(e) => { e.preventDefault(); if (!updating) onClose() }}
       onClick={(e) => { if (e.target === e.currentTarget && !updating) onClose() }}
-      className="menu-editor-sheet border-[var(--bg-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+      className="menu-editor-sheet border-(--bg-border) bg-(--bg-surface) text-(--text-primary)"
     >
       {/* ── Sticky header ── */}
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--bg-border)] bg-[var(--bg-card)] px-5 py-5 sm:px-8 sm:py-6">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-(--bg-border) bg-(--bg-card) px-5 py-5 sm:px-8 sm:py-6">
         <div className="flex items-center gap-3">
           <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${tokens.iconBg} ${tokens.iconText}`}>
             <ClipboardList size={20} aria-hidden="true" />
           </span>
           <div>
             <h2 id="order-sheet-heading" className="text-xl font-semibold tracking-tight">
-              Table {order.table_id}
+              {t('Table', 'តុ')} {order.table_id}
             </h2>
-            <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]">
-              Order #{order.id.slice(0, 8).toUpperCase()}
+            <p className="mt-1 font-mono text-xs text-(--text-secondary)">
+              {t('Order', 'ការកុម្ម៉ង់')} #{order.id.slice(0, 8).toUpperCase()}
             </p>
           </div>
         </div>
@@ -723,15 +730,15 @@ function OrderDetailSheet({
           {/* Status pill */}
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${tokens.pill}`}>
             <span className={`size-1.5 rounded-full ${tokens.dot}`} aria-hidden="true" />
-            {tokens.pillText}
+            {t(tokens.pillText)}
           </span>
           {/* Close */}
           <button
             type="button"
             disabled={updating}
             onClick={onClose}
-            aria-label="Close order detail"
-            className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+            aria-label={t('Close order detail', 'បិទព័ត៌មានលម្អិតការកុម្ម៉ង់')}
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-(--text-secondary) hover:bg-(--bg-elevated)"
           >
             <X size={20} aria-hidden="true" />
           </button>
@@ -742,48 +749,45 @@ function OrderDetailSheet({
       <div className="px-5 py-6 sm:px-8 sm:py-7 space-y-6">
 
         {/* Meta row */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[var(--text-secondary)]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-(--text-secondary)">
           <span className="inline-flex items-center gap-1.5">
             <Clock size={14} aria-hidden="true" />
-            {formatElapsed(order.created_at)} ago
+            {t(`${formatElapsed(order.created_at, 'en')} ago`, `${formatElapsed(order.created_at, 'km')} មុន`)}
           </span>
           <span>
-            {new Date(order.created_at).toLocaleString([], {
-              month: 'short', day: 'numeric',
-              hour: '2-digit', minute: '2-digit',
-            })}
+            {formatCambodiaDateTime(order.created_at, lang, { withYear: false })}
           </span>
         </div>
 
         {/* Items */}
-        <section aria-label="Ordered items">
+        <section aria-label={t('Ordered items', 'មុខម្ហូបដែលបានកុម្ម៉ង់')}>
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Ordered Items</h3>
+            <h3 className="text-sm font-semibold text-(--text-primary)">{t('Ordered Items', 'មុខម្ហូបដែលបានកុម្ម៉ង់')}</h3>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${tokens.pill}`}>
               {totalQty}
             </span>
           </div>
-          <ul className="divide-y divide-[var(--bg-border)] rounded-2xl border border-[var(--bg-border)] bg-[var(--bg-elevated)]">
+          <ul className="divide-y divide-(--bg-border) rounded-2xl border border-(--bg-border) bg-(--bg-elevated)">
             {order.items.map((item, idx) => (
               <li key={`${item.id}-${idx}`} className="flex items-start gap-3 px-4 py-3.5">
-                <span className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg bg-[var(--bg-card)] text-xs font-bold text-[var(--text-primary)]">
+                <span className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg bg-(--bg-card) text-xs font-bold text-(--text-primary)">
                   {item.quantity}×
                 </span>
                 <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-semibold leading-snug text-[var(--text-primary)]">{item.name_en}</p>
-                  <p className="text-xs text-[var(--text-secondary)]">{item.name_km}</p>
+                  <p className="font-semibold leading-snug text-(--text-primary)" lang={lang === 'km' && item.name_km ? 'km' : 'en'}>{lang === 'km' && item.name_km ? item.name_km : item.name_en}</p>
+                  <p className="text-xs text-(--text-secondary)" lang={lang === 'km' && item.name_km ? 'en' : 'km'}>{lang === 'km' && item.name_km ? item.name_en : item.name_km}</p>
                   {item.sugar_level != null && (
                     <span className="mt-1.5 inline-flex items-center rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-500">
-                      Sugar {item.sugar_level}%
+                      {t(`Sugar ${item.sugar_level}%`, `ស្ករ ${item.sugar_level}%`)}
                     </span>
                   )}
                   {item.notes && (
-                    <p className="mt-1 break-words text-xs italic text-[var(--text-secondary)]">
+                    <p className="mt-1 wrap-break-word text-xs italic text-(--text-secondary)">
                       &quot;{item.notes}&quot;
                     </p>
                   )}
                 </div>
-                <p className="shrink-0 text-sm font-semibold tabular-nums text-[var(--primary)]">
+                <p className="shrink-0 text-sm font-semibold tabular-nums text-(--primary)">
                   ${(item.price * item.quantity).toFixed(2)}
                 </p>
               </li>
@@ -792,32 +796,32 @@ function OrderDetailSheet({
         </section>
 
         {/* Payment summary */}
-        <section aria-label="Payment summary" className="rounded-2xl border border-[var(--bg-border)] bg-[var(--bg-elevated)] px-5 py-4 space-y-2">
-          <h3 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Payment Summary</h3>
+        <section aria-label={t('Payment summary', 'សេចក្តីសង្ខេបការទូទាត់')} className="rounded-2xl border border-(--bg-border) bg-(--bg-elevated) px-5 py-4 space-y-2">
+          <h3 className="mb-3 text-sm font-semibold text-(--text-primary)">{t('Payment Summary', 'សេចក្តីសង្ខេបការទូទាត់')}</h3>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-[var(--text-secondary)]">
-              Subtotal ({totalQty} item{totalQty !== 1 ? 's' : ''})
+            <span className="text-(--text-secondary)">
+              {t(`Subtotal (${totalQty} item${totalQty !== 1 ? 's' : ''})`, `សរុបរង (${totalQty} មុខ)`)}
             </span>
-            <span className="font-medium text-[var(--text-primary)]">${order.total.toFixed(2)}</span>
+            <span className="font-medium text-(--text-primary)">${order.total.toFixed(2)}</span>
           </div>
-          <div className="flex items-center justify-between border-t border-[var(--bg-border)] pt-2 text-base font-bold">
-            <span className="text-[var(--text-primary)]">Total</span>
-            <span className="text-[var(--primary)]">${order.total.toFixed(2)}</span>
+          <div className="flex items-center justify-between border-t border-(--bg-border) pt-2 text-base font-bold">
+            <span className="text-(--text-primary)">{t('Total', 'សរុប')}</span>
+            <span className="text-(--primary)">${order.total.toFixed(2)}</span>
           </div>
         </section>
       </div>
 
       {/* ── Sticky footer actions ── */}
-      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-3 border-t border-[var(--bg-border)] bg-[var(--bg-card)] px-5 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-8">
+      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-3 border-t border-(--bg-border) bg-(--bg-card) px-5 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-8">
         <button
           type="button"
           disabled={updating}
           onClick={onPrint}
-          aria-label={`Print ticket for table ${order.table_id}`}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--bg-border)] px-5 py-3 text-sm font-medium hover:bg-[var(--bg-surface)]"
+          aria-label={t(`Print ticket for table ${order.table_id}`, `បោះពុម្ពប័ណ្ណសម្រាប់តុ ${order.table_id}`)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-(--bg-border) px-5 py-3 text-sm font-medium hover:bg-(--bg-surface)"
         >
           <Printer size={16} aria-hidden="true" />
-          Print ticket
+          {t('Print ticket', 'បោះពុម្ពប័ណ្ណ')}
         </button>
         <button
           type="button"
@@ -826,7 +830,7 @@ function OrderDetailSheet({
           title={advanceTitle}
           className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${tokens.action} ${tokens.actionText}`}
         >
-          {updating ? 'Saving…' : ACTION_LABELS[status]}
+          {updating ? t('Saving…', 'កំពុងរក្សាទុក…') : t(ACTION_LABELS[status])}
         </button>
       </div>
     </dialog>
@@ -844,34 +848,35 @@ type OrderRowProps = Readonly<{
 }>
 
 function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowProps) {
-  const elapsed = formatElapsed(order.created_at)
+  const { lang, t } = useI18n()
+  const elapsed = formatElapsed(order.created_at, lang)
   const tokens = STATUS_TOKENS[status]
   const totalQty = order.items.reduce((s, i) => s + i.quantity, 0)
 
-  const textPrimary = isKitchen ? 'text-slate-100' : 'text-[var(--text-primary)]'
-  const textMuted = isKitchen ? 'text-slate-400' : 'text-[var(--text-secondary)]'
-  const selectedBg = isKitchen ? 'bg-slate-800' : 'bg-[var(--bg-elevated)]'
-  const hoverBg = isKitchen ? 'hover:bg-slate-800/60' : 'hover:bg-[var(--bg-elevated)]/60'
-  const footerBorder = isKitchen ? 'border-slate-700/60' : 'border-[var(--bg-border)]'
+  const textPrimary = isKitchen ? 'text-slate-100' : 'text-(--text-primary)'
+  const textMuted = isKitchen ? 'text-slate-400' : 'text-(--text-secondary)'
+  const selectedBg = isKitchen ? 'bg-slate-800' : 'bg-(--bg-elevated)'
+  const hoverBg = isKitchen ? 'hover:bg-slate-800/60' : 'hover:bg-(--bg-elevated)/60'
+  const footerBorder = isKitchen ? 'border-slate-700/60' : 'border-(--bg-border)'
 
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={isSelected}
-      aria-label={`Order for table ${order.table_id}, ${totalQty} items, ${elapsed}`}
+      aria-label={t(`Order for table ${order.table_id}, ${totalQty} items, ${elapsed}`, `ការកុម្ម៉ង់សម្រាប់តុ ${order.table_id}, ${totalQty} មុខ, ${elapsed}`)}
       className={`w-full border-l-4 text-left transition-colors ${tokens.border} ${isSelected ? selectedBg : hoverBg}`}
     >
       <div className="flex items-start justify-between gap-2 px-4 pb-1.5 pt-3.5">
         <div className="min-w-0">
-          <p className={`font-bold leading-tight ${textPrimary}`}>Table {order.table_id}</p>
+          <p className={`font-bold leading-tight ${textPrimary}`}>{t('Table', 'តុ')} {order.table_id}</p>
           <p className={`mt-0.5 font-mono text-xs ${textMuted}`}>
             #{order.id.slice(0, 8).toUpperCase()}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tokens.pill}`}>
-            {tokens.pillText}
+            {t(tokens.pillText)}
           </span>
           <span className={`flex items-center gap-1 text-xs ${textMuted}`}>
             <Clock size={10} aria-hidden="true" />
@@ -882,13 +887,13 @@ function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowPr
 
       <div className="px-4 pb-3">
         <p className={`truncate text-xs ${textMuted}`}>
-          {order.items.slice(0, 3).map((i) => `${i.quantity}× ${i.name_en}`).join(' · ')}
-          {order.items.length > 3 && ` +${order.items.length - 3} more`}
+          {order.items.slice(0, 3).map((i) => `${i.quantity}× ${lang === 'km' && i.name_km ? i.name_km : i.name_en}`).join(' · ')}
+          {order.items.length > 3 && t(` +${order.items.length - 3} more`, ` +${order.items.length - 3} ទៀត`)}
         </p>
       </div>
 
       <div className={`flex items-center justify-between border-t px-4 py-2 text-xs ${footerBorder} ${textMuted}`}>
-        <span>{totalQty} item{totalQty !== 1 ? 's' : ''}</span>
+        <span>{t(`${totalQty} item${totalQty !== 1 ? 's' : ''}`, `${totalQty} មុខ`)}</span>
         <div className="flex items-center gap-1.5">
           <span className={`font-semibold ${textPrimary}`}>${order.total.toFixed(2)}</span>
           <ChevronRight size={13} className="opacity-40" aria-hidden="true" />

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ContactRound, Globe, ImageIcon, Palette, Sparkles, Store, UserRound, type LucideIcon } from 'lucide-react'
+import { ContactRound, ImageIcon, Palette, Sparkles, Store, UserRound, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
 import type { Bilingual } from '@/lib/i18n'
 
@@ -19,7 +19,6 @@ const tabSets = {
     { id: 'images', label: { en: 'Images', km: 'រូបភាព' }, icon: ImageIcon },
     { id: 'colors', label: { en: 'Colors', km: 'ពណ៌' }, icon: Palette },
     { id: 'seasonal', label: { en: 'Themes', km: 'រចនាប័ទ្ម' }, icon: Sparkles },
-    { id: 'domain', label: { en: 'Domain', km: 'ដែន' }, icon: Globe },
   ],
 } as const satisfies Record<string, readonly Tab[]>
 

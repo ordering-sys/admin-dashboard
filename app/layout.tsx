@@ -1,20 +1,35 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
+import { PAGE_SCALE_BOOT_SCRIPT } from "@/lib/page-scale";
+import { ADMIN_BOOT_SCRIPT } from "@/lib/admin-boot";
+import { getLang } from "@/lib/i18n-server";
+import { createT } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Shop Management",
-  description: "Manage your menu, tables, kitchen, and team.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = createT(await getLang());
+  return {
+    title: t("Shop Management", "ការគ្រប់គ្រងហាង"),
+    description: t("Manage your menu, tables, kitchen, and team.", "គ្រប់គ្រងម៉ឺនុយ តុ ផ្ទះបាយ និងក្រុមការងាររបស់អ្នក។"),
+  };
+}
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const lang = await getLang();
   return (
     <html
-      lang="en"
+      lang={lang}
       className="h-full antialiased"
+      suppressHydrationWarning
     >
+      <head>
+        {/* Applies the saved theme and sidebar state before the first paint (no dark flash, no sidebar jump). */}
+        <script dangerouslySetInnerHTML={{ __html: ADMIN_BOOT_SCRIPT }} />
+        {/* Scales the whole dashboard uniformly on screens wider than 1440px, before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: PAGE_SCALE_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
-        <Providers>{children}</Providers>
+        <Providers lang={lang}>{children}</Providers>
       </body>
     </html>
   );

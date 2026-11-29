@@ -5,11 +5,14 @@ import { getAuthenticatedUser } from '@/lib/current-user'
 import { homeForRole } from '@/lib/roles'
 import { LogoutButton } from '@/components/LogoutButton'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { getT } from '@/lib/i18n-server'
 
 export default async function WorkspaceSetupPage() {
   const user = await getAuthenticatedUser()
   if (!user) redirect('/auth/login')
   if (user.workspaceReady) redirect(homeForRole(user.role))
+  const t = await getT()
   const db = createAdminClient()
   const [restaurant, settings] = await Promise.all([
     user.restaurantId ? db.from('platform_restaurants').select('name').eq('id', user.restaurantId).maybeSingle() : Promise.resolve({ data: null }),
@@ -20,33 +23,35 @@ export default async function WorkspaceSetupPage() {
   if (user.subscription === 'ended' || user.subscription === 'unverified') {
     const ended = user.subscription === 'ended'
     return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">
+      <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
       <span className="admin-auth-logo"><CalendarX2 size={30} /></span>
-      <span className="admin-eyebrow">SUBSCRIPTION</span>
-      <h1 className="mt-4 text-3xl font-semibold">{ended ? 'Your subscription has ended.' : 'We couldn’t check your subscription.'}</h1>
-      {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-[var(--primary)]">{restaurant.data.name}</p>}
-      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{ended
-        ? 'Your workspace and table ordering are paused. Contact us to renew and everything opens again right away.'
-        : 'Please try again in a moment. If this keeps happening, contact platform support.'}</p>
-      {ended && <p className="my-6 flex items-start gap-3 rounded-xl border border-[var(--bg-border)] p-5 text-sm leading-6"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-[var(--fresh)]" />Your menu, tables, orders, and staff accounts are kept safe. Nothing is deleted.</p>}
-      {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent('Subscription renewal')}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--primary)]"><Mail size={16} />Contact us to renew</a>}
-      <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-[var(--text-invert)]">Check again</Link>
+      <span className="admin-eyebrow">{t('SUBSCRIPTION', 'ការជាវ')}</span>
+      <h1 className="mt-4 text-3xl font-semibold">{ended ? t('Your subscription has ended.', 'ការជាវរបស់អ្នកបានផុតកំណត់។') : t('We couldn’t check your subscription.', 'យើងមិនអាចពិនិត្យការជាវរបស់អ្នកបានទេ។')}</h1>
+      {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-(--primary)">{restaurant.data.name}</p>}
+      <p className="mt-3 text-sm leading-7 text-(--text-secondary)">{ended
+        ? t('Your workspace and table ordering are paused. Contact us to renew and everything opens again right away.', 'កន្លែងធ្វើការ និងការកុម្ម៉ង់តាមតុរបស់អ្នកត្រូវបានផ្អាក។ សូមទាក់ទងយើងដើម្បីបន្ត ហើយអ្វីៗនឹងបើកវិញភ្លាមៗ។')
+        : t('Please try again in a moment. If this keeps happening, contact platform support.', 'សូមព្យាយាមម្តងទៀតបន្តិចទៀត។ ប្រសិនបើនៅតែកើតឡើង សូមទាក់ទងផ្នែកជំនួយប្រព័ន្ធ។')}</p>
+      {ended && <p className="my-6 flex items-start gap-3 rounded-xl border border-(--bg-border) p-5 text-sm leading-6"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-(--fresh)" />{t('Your menu, tables, orders, and staff accounts are kept safe. Nothing is deleted.', 'ម៉ឺនុយ តុ ការកុម្ម៉ង់ និងគណនីបុគ្គលិករបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាព។ គ្មានអ្វីត្រូវបានលុបទេ។')}</p>}
+      {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(t('Subscription renewal', 'ការបន្តការជាវ'))}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-(--primary)"><Mail size={16} />{t('Contact us to renew', 'ទាក់ទងយើងដើម្បីបន្ត')}</a>}
+      <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-(--primary) px-4 py-3 text-sm font-semibold text-(--text-invert)">{t('Check again', 'ពិនិត្យម្តងទៀត')}</Link>
       <LogoutButton />
     </main></div>
   }
   return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">
+    <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
     <span className="admin-auth-logo"><Building2 size={30} /></span>
-    <span className="admin-eyebrow">RESTAURANT WORKSPACE</span>
-    <h1 className="mt-4 text-3xl font-semibold">Your workspace is being prepared.</h1>
-    {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-[var(--primary)]">{restaurant.data.name}</p>}
-    <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{user.restaurantId ? 'You’re signed in successfully. Your restaurant is approved, and its workspace is waiting for activation.' : 'You’re signed in successfully. The platform owner needs to assign your account to a restaurant before you can open a workspace.'}</p>
-    <ol aria-label="Workspace setup progress" className="my-7 grid list-none gap-5 rounded-xl border border-[var(--bg-border)] p-5 text-sm">
-      <li className="flex items-start gap-3"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[var(--fresh)]" /><div><p className="font-semibold">Account verified</p><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">Your login details are valid.</p></div></li>
-      <li className="flex items-start gap-3">{user.restaurantId ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[var(--fresh)]" /> : <Clock3 size={18} className="mt-0.5 shrink-0 text-[var(--primary)]" />}<div><p className="font-semibold">{user.restaurantId ? 'Restaurant approved' : 'Restaurant assignment pending'}</p><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{user.restaurantId ? 'The platform owner has approved your restaurant.' : 'Contact the platform owner to connect your account to the correct restaurant.'}</p></div></li>
-      <li aria-current="step" className="flex items-start gap-3"><Clock3 size={18} className="mt-0.5 shrink-0 text-[var(--primary)]" /><div><p className="font-semibold">Workspace activation pending</p><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">The platform team is preparing access to your restaurant’s menu, tables, orders, and staff.</p></div></li>
+    <span className="admin-eyebrow">{t('RESTAURANT WORKSPACE', 'កន្លែងធ្វើការភោជនីយដ្ឋាន')}</span>
+    <h1 className="mt-4 text-3xl font-semibold">{t('Your workspace is being prepared.', 'កន្លែងធ្វើការរបស់អ្នកកំពុងត្រូវបានរៀបចំ។')}</h1>
+    {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-(--primary)">{restaurant.data.name}</p>}
+    <p className="mt-3 text-sm leading-7 text-(--text-secondary)">{user.restaurantId ? t('You’re signed in successfully. Your restaurant is approved, and its workspace is waiting for activation.', 'អ្នកបានចូលដោយជោគជ័យ។ ភោជនីយដ្ឋានរបស់អ្នកត្រូវបានអនុម័ត ហើយកន្លែងធ្វើការកំពុងរង់ចាំការដំណើរការ។') : t('You’re signed in successfully. The platform owner needs to assign your account to a restaurant before you can open a workspace.', 'អ្នកបានចូលដោយជោគជ័យ។ ម្ចាស់ប្រព័ន្ធត្រូវភ្ជាប់គណនីរបស់អ្នកទៅភោជនីយដ្ឋានមួយ មុនពេលអ្នកអាចបើកកន្លែងធ្វើការ។')}</p>
+    <ol aria-label={t('Workspace setup progress', 'វឌ្ឍនភាពនៃការរៀបចំកន្លែងធ្វើការ')} className="my-7 grid list-none gap-5 rounded-xl border border-(--bg-border) p-5 text-sm">
+      <li className="flex items-start gap-3"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-(--fresh)" /><div><p className="font-semibold">{t('Account verified', 'គណនីត្រូវបានផ្ទៀងផ្ទាត់')}</p><p className="mt-1 text-xs leading-5 text-(--text-secondary)">{t('Your login details are valid.', 'ព័ត៌មានចូលរបស់អ្នកត្រឹមត្រូវ។')}</p></div></li>
+      <li className="flex items-start gap-3">{user.restaurantId ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-(--fresh)" /> : <Clock3 size={18} className="mt-0.5 shrink-0 text-(--primary)" />}<div><p className="font-semibold">{user.restaurantId ? t('Restaurant approved', 'ភោជនីយដ្ឋានត្រូវបានអនុម័ត') : t('Restaurant assignment pending', 'កំពុងរង់ចាំការភ្ជាប់ភោជនីយដ្ឋាន')}</p><p className="mt-1 text-xs leading-5 text-(--text-secondary)">{user.restaurantId ? t('The platform owner has approved your restaurant.', 'ម្ចាស់ប្រព័ន្ធបានអនុម័តភោជនីយដ្ឋានរបស់អ្នក។') : t('Contact the platform owner to connect your account to the correct restaurant.', 'សូមទាក់ទងម្ចាស់ប្រព័ន្ធ ដើម្បីភ្ជាប់គណនីរបស់អ្នកទៅភោជនីយដ្ឋានត្រឹមត្រូវ។')}</p></div></li>
+      <li aria-current="step" className="flex items-start gap-3"><Clock3 size={18} className="mt-0.5 shrink-0 text-(--primary)" /><div><p className="font-semibold">{t('Workspace activation pending', 'កំពុងរង់ចាំការដំណើរការកន្លែងធ្វើការ')}</p><p className="mt-1 text-xs leading-5 text-(--text-secondary)">{t('The platform team is preparing access to your restaurant’s menu, tables, orders, and staff.', 'ក្រុមប្រព័ន្ធកំពុងរៀបចំការចូលប្រើម៉ឺនុយ តុ ការកុម្ម៉ង់ និងបុគ្គលិករបស់ភោជនីយដ្ឋានអ្នក។')}</p></div></li>
     </ol>
-    <p className="mb-5 text-xs leading-6 text-[var(--text-secondary)]">No action is needed from you here. Once the platform team completes setup, your next status check will open your workspace automatically.</p>
-    {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--primary)]"><Mail size={16} />Contact platform support</a>}
-    <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-[var(--text-invert)]">Check workspace status</Link>
+    <p className="mb-5 text-xs leading-6 text-(--text-secondary)">{t('No action is needed from you here. Once the platform team completes setup, your next status check will open your workspace automatically.', 'អ្នកមិនចាំបាច់ធ្វើអ្វីទេ។ នៅពេលក្រុមប្រព័ន្ធរៀបចំរួច ការពិនិត្យស្ថានភាពលើកក្រោយនឹងបើកកន្លែងធ្វើការរបស់អ្នកដោយស្វ័យប្រវត្តិ។')}</p>
+    {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-(--primary)"><Mail size={16} />{t('Contact platform support', 'ទាក់ទងផ្នែកជំនួយប្រព័ន្ធ')}</a>}
+    <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-(--primary) px-4 py-3 text-sm font-semibold text-(--text-invert)">{t('Check workspace status', 'ពិនិត្យស្ថានភាពកន្លែងធ្វើការ')}</Link>
     <LogoutButton />
   </main></div>
 }

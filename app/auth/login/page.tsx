@@ -3,22 +3,42 @@
 import { useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import { AlertCircle, Coffee } from 'lucide-react';
+import { useI18n } from "@/components/LanguageProvider";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import type { Bilingual } from "@/lib/i18n";
 
-function emailError(value: string) {
-  if (!value.trim()) return 'Enter your email address.';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter a valid email address.';
+// Errors are kept as keys and translated when shown, so switching language also updates them.
+const MESSAGES = {
+  emailRequired: { en: 'Enter your email address.', km: 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលរបស់អ្នក។' },
+  emailInvalid: { en: 'Enter a valid email address.', km: 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលឱ្យបានត្រឹមត្រូវ។' },
+  passwordRequired: { en: 'Enter your password.', km: 'សូមបញ្ចូលពាក្យសម្ងាត់របស់អ្នក។' },
+  AccountDisabled: { en: 'Your account is disabled. Contact the platform owner.', km: 'គណនីរបស់អ្នកត្រូវបានបិទ។ សូមទាក់ទងម្ចាស់ប្រព័ន្ធ។' },
+  RestaurantPending: { en: 'Your restaurant is awaiting approval. Contact the platform owner.', km: 'ភោជនីយដ្ឋានរបស់អ្នកកំពុងរង់ចាំការអនុម័ត។ សូមទាក់ទងម្ចាស់ប្រព័ន្ធ។' },
+  RestaurantSuspended: { en: 'Your restaurant access is suspended. Contact the platform owner.', km: 'ការចូលប្រើភោជនីយដ្ឋានរបស់អ្នកត្រូវបានផ្អាក។ សូមទាក់ទងម្ចាស់ប្រព័ន្ធ។' },
+  WorkspaceUnavailable: { en: 'Your restaurant workspace is unavailable. Please contact the platform owner.', km: 'កន្លែងធ្វើការរបស់ភោជនីយដ្ឋានអ្នកមិនអាចប្រើបានទេ។ សូមទាក់ទងម្ចាស់ប្រព័ន្ធ។' },
+  invalidCredentials: { en: 'Invalid email or password.', km: 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។' },
+  unexpected: { en: 'An error occurred. Please try again.', km: 'មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្តងទៀត។' },
+} satisfies Record<string, Bilingual>;
+
+type MessageKey = keyof typeof MESSAGES;
+const AUTH_ERRORS: readonly MessageKey[] = ['AccountDisabled', 'RestaurantPending', 'RestaurantSuspended', 'WorkspaceUnavailable'];
+
+function emailError(value: string): MessageKey | '' {
+  if (!value.trim()) return 'emailRequired';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'emailInvalid';
   return '';
 }
 
-function passwordError(value: string) {
-  return value.trim() ? '' : 'Enter your password.';
+function passwordError(value: string): MessageKey | '' {
+  return value.trim() ? '' : 'passwordRequired';
 }
 
 export default function LoginPage() {
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
-  const [authError, setAuthError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email: MessageKey | ''; password: MessageKey | '' }>({ email: '', password: '' });
+  const [authError, setAuthError] = useState<MessageKey | ''>('');
   const [loading, setLoading] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -46,20 +66,15 @@ export default function LoginPage() {
       });
 
       if (result?.error || !result?.ok) {
-        const errors: Record<string, string> = {
-          AccountDisabled: 'Your account is disabled. Contact the platform owner.',
-          RestaurantPending: 'Your restaurant is awaiting approval. Contact the platform owner.',
-          RestaurantSuspended: 'Your restaurant access is suspended. Contact the platform owner.',
-          WorkspaceUnavailable: 'Your restaurant workspace is unavailable. Please contact the platform owner.',
-        };
-        setAuthError(errors[result?.error ?? ''] ?? 'Invalid email or password.');
+        const code = result?.error as MessageKey | undefined;
+        setAuthError(code && AUTH_ERRORS.includes(code) ? code : 'invalidCredentials');
       } else {
         // Start a fresh document so pages cached for a previous account cannot
         // appear after switching restaurant accounts in the same browser.
         window.location.replace('/');
       }
     } catch {
-      setAuthError("An error occurred. Please try again.");
+      setAuthError('unexpected');
     } finally {
       setLoading(false);
     }
@@ -68,18 +83,19 @@ export default function LoginPage() {
   return (
     <div className="admin-workspace admin-auth" data-theme="dark">
       <div className="admin-auth-card bg-white p-8 rounded-lg shadow-xl w-full max-w-md">
+        <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
         <div className="text-center mb-8">
           <span className="admin-auth-logo"><Coffee size={30} /></span>
-          <span className="admin-eyebrow">THE BEAN HAVEN · STAFF WORKSPACE</span>
-          <h1 className="admin-auth-title">Welcome back.</h1>
-          <p className="text-gray-600 mt-2">A fresh start for another good day.</p>
+          <span className="admin-eyebrow">{t('THE BEAN HAVEN · STAFF WORKSPACE', 'THE BEAN HAVEN · កន្លែងធ្វើការបុគ្គលិក')}</span>
+          <h1 className="admin-auth-title">{t('Welcome back.', 'សូមស្វាគមន៍ការត្រឡប់មកវិញ។')}</h1>
+          <p className="text-gray-600 mt-2">{t('A fresh start for another good day.', 'ការចាប់ផ្តើមថ្មីសម្រាប់ថ្ងៃល្អមួយទៀត។')}</p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="admin-auth-form flex flex-col gap-5">
-          {authError && <div id="auth-error" role="alert" className="admin-auth-banner"><AlertCircle size={18} aria-hidden="true" /><p>{authError}</p></div>}
+          {authError && <div id="auth-error" role="alert" className="admin-auth-banner"><AlertCircle size={18} aria-hidden="true" /><p>{t(MESSAGES[authError])}</p></div>}
           <div className="admin-auth-field">
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-              Email
+              {t('Email', 'អ៊ីមែល')}
             </label>
             <input
               ref={emailRef}
@@ -104,12 +120,12 @@ export default function LoginPage() {
               className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.email ? ' is-invalid' : ''}`}
               placeholder="admin@example.com"
             />
-            {fieldErrors.email && <p id="email-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{fieldErrors.email}</p>}
+            {fieldErrors.email && <p id="email-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{t(MESSAGES[fieldErrors.email])}</p>}
           </div>
 
           <div className="admin-auth-field">
             <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-              Password
+              {t('Password', 'ពាក្យសម្ងាត់')}
             </label>
             <input
               ref={passwordRef}
@@ -134,7 +150,7 @@ export default function LoginPage() {
               className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.password ? ' is-invalid' : ''}`}
               placeholder="••••••••"
             />
-            {fieldErrors.password && <p id="password-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{fieldErrors.password}</p>}
+            {fieldErrors.password && <p id="password-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{t(MESSAGES[fieldErrors.password])}</p>}
           </div>
 
           <button
@@ -142,13 +158,13 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full bg-amber-900 text-white py-3 rounded-lg hover:bg-amber-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
-            {loading ? "Signing in..." : "Sign In"}
+            {loading ? t('Signing in...', 'កំពុងចូល...') : t('Sign In', 'ចូល')}
           </button>
         </form>
 
         <div className="mt-6 text-center">
           <p className="text-gray-600">
-            Ask an admin to create your account.
+            {t('Ask an admin to create your account.', 'សូមស្នើអ្នកគ្រប់គ្រងឱ្យបង្កើតគណនីសម្រាប់អ្នក។')}
           </p>
         </div>
       </div>

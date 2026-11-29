@@ -1,3 +1,5 @@
+import { LocalizedError } from '@/lib/i18n'
+
 export const SUGAR_LEVELS = [0, 25, 50, 75, 100] as const
 
 export function isSugarSchemaUnavailable(error: { code?: string; message?: string; details?: string } | null | undefined) {
@@ -6,13 +8,15 @@ export function isSugarSchemaUnavailable(error: { code?: string; message?: strin
   return description.includes('sugar_levels') || description.includes('default_sugar_level')
 }
 
+/** Coffee categories start with sugar selection switched on; any other item can switch it on itself. */
 export function isCoffeeCategory(category: string) {
   const normalized = category.trim().toLowerCase()
   return normalized.includes('coffee') || normalized.includes('កាហ្វេ')
 }
 
-export function parseSugarSettings(form: FormData, category: string): { sugar_levels: number[]; default_sugar_level: number | null } {
-  if (!isCoffeeCategory(category) || form.get('sugar_enabled') !== 'on') {
+/** Any item may offer sugar levels: the owner decides per item with the "Allow sugar selection" switch. */
+export function parseSugarSettings(form: FormData): { sugar_levels: number[]; default_sugar_level: number | null } {
+  if (form.get('sugar_enabled') !== 'on') {
     return { sugar_levels: [] as number[], default_sugar_level: null }
   }
   const raw = form.getAll('sugar_levels')
@@ -21,7 +25,7 @@ export function parseSugarSettings(form: FormData, category: string): { sugar_le
   const default_sugar_level = Number(defaultValue)
   if (!raw.length || raw.some(value => typeof value !== 'string' || !/^(0|25|50|75|100)$/.test(value)) ||
     typeof defaultValue !== 'string' || !/^(0|25|50|75|100)$/.test(defaultValue) || !sugar_levels.includes(default_sugar_level)) {
-    throw new Error('Choose at least one sugar level and a default from the allowed levels.')
+    throw new LocalizedError({ en: 'Choose at least one sugar level and a default from the allowed levels.', km: 'សូមជ្រើសរើសកម្រិតស្ករយ៉ាងហោចណាស់មួយ និងកម្រិតលំនាំដើមពីកម្រិតដែលបានអនុញ្ញាត។' })
   }
   return { sugar_levels, default_sugar_level }
 }
