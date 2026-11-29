@@ -5,6 +5,10 @@ import { PlatformForm } from '@/components/PlatformForm'
 import { PlatformSetupNotice } from '@/components/PlatformSetupNotice'
 import { savePlatformRecord, createClientAdmin, setClientAdminAccess, deletePlan } from '../actions'
 import { PlatformClients } from '@/components/PlatformClients'
+import { PlatformSubscriptions } from '@/components/PlatformSubscriptions'
+import { PlatformSupport } from '@/components/PlatformSupport'
+import { PlatformSettings } from '@/components/PlatformSettings'
+import { PlatformAudit, type AuditChange } from '@/components/PlatformAudit'
 import { SubscriptionSetupGuide } from '@/components/SubscriptionSetupGuide'
 import { PlatformPlans } from '@/components/Plans/PlatformPlans'
 import { isCardStyle, toAccent } from '@/components/Plans/plan-format'
@@ -23,15 +27,28 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   const lang = await getLang()
   const t = createT(lang)
   if (section === 'audit') {
-    const { rows, error } = await loadPlatformRows('platform_audit_logs')
-    return <div className="grid gap-6"><Header t={t} title={t('Audit logs', 'កំណត់ត្រាសវនកម្ម')} description={t('Platform changes, recorded with the actor and before / after values. Latest 500 events; times shown in Phnom Penh.', 'ការផ្លាស់ប្តូរប្រព័ន្ធ ដែលកត់ត្រាជាមួយអ្នកធ្វើ និងតម្លៃមុន / ក្រោយ។ ព្រឹត្តិការណ៍ចុងក្រោយ 500; ម៉ោងបង្ហាញតាមភ្នំពេញ។')} />
-      {error ? <PlatformSetupNotice /> : !rows.length ? <Empty t={t} /> : rows.map(row => <article key={row.id} className={panel}>
-        <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold capitalize">{String(row.entity)} · {String(row.action)}</h2><time className="text-xs text-(--text-secondary)">{date(lang, String(row.created_at))}</time></div>
-        <p className="mt-2 break-all text-sm text-(--text-secondary)">{String(row.actor_email)} · {t('Record', 'កំណត់ត្រា')} {row.record_id}</p>
-        {row.reason && <p className="mt-2 text-sm">{t('Reason', 'មូលហេតុ')}: {String(row.reason)}</p>}
-        <details className="mt-4 text-sm"><summary className="cursor-pointer text-(--primary)">{t('View changes', 'មើលការផ្លាស់ប្តូរ')}</summary><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify({ before: row.before_data, after: row.after_data }, null, 2)}</pre></details>
-      </article>)}
-    </div>
+    const [{ rows, error }, restaurants, plans] = await Promise.all([loadPlatformRows('platform_audit_logs'), loadPlatformRows('platform_restaurants'), loadPlatformRows('platform_plans')])
+    // Linked IDs are shown as names so each event reads as "who changed what".
+    const lookupNames = new Map([...restaurants.rows, ...plans.rows].map(item => [item.id, String(item.name ?? '')]))
+    if (error) return <div className="grid gap-6"><Header t={t} title={t('Audit logs', 'កំណត់ត្រាសវនកម្ម')} description="" /><PlatformSetupNotice /></div>
+    const today = platformToday()
+    const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10)
+    return <PlatformAudit today={today} weekStart={weekStart} rows={rows.map(row => {
+      const before = redact(row.before_data), after = redact(row.after_data)
+      return {
+        id: row.id,
+        entity: String(row.entity ?? ''),
+        action: String(row.action ?? ''),
+        actor: String(row.actor_email ?? ''),
+        record: String(row.record_id ?? ''),
+        reason: String(row.reason ?? ''),
+        time: row.created_at ? date(lang, String(row.created_at)) : '',
+        day: row.created_at ? cambodiaDay(String(row.created_at)) : '',
+        target: auditTarget(before, after, String(row.record_id ?? ''), lookupNames),
+        changes: diff(before, after, lookupNames),
+        raw: JSON.stringify({ before, after }, null, 2),
+      }
+    })} />
   }
   if (!isPlatformSection(section)) notFound()
   const config = platformSections[section]
@@ -82,6 +99,45 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
       seasonal_templates: Array.isArray(row.perks) ? templatesFromPerks(row.perks as string[]) : [],
       subscriptions: subscriptionCount.get(row.id) ?? 0,
     }))} />
+  }
+  if (section === 'settings' && !failed) {
+    const row = records.rows[0]
+    return <PlatformSettings fields={fields} guide={<SubscriptionSetupGuide />} settings={row ? {
+      id: row.id,
+      name: String(row.name ?? ''),
+      support_email: String(row.support_email ?? ''),
+      trial_days: Number(row.trial_days ?? 0),
+      onboarding: row.onboarding === 'open' ? 'open' : 'paused',
+    } : null} />
+  }
+  if (section === 'support' && !failed) {
+    return <PlatformSupport fields={fields} lookups={lookups} rows={records.rows.map(row => ({
+      id: row.id,
+      restaurant_id: String(row.restaurant_id ?? ''),
+      subject: String(row.subject ?? ''),
+      priority: String(row.priority ?? 'normal'),
+      status: String(row.status ?? 'open'),
+      notes: String(row.notes ?? ''),
+      restaurant: names.get(String(row.restaurant_id)) ?? t('Unknown restaurant', 'ភោជនីយដ្ឋានមិនស្គាល់'),
+      created: row.created_at ? date(lang, String(row.created_at)) : '',
+    }))} />
+  }
+  if (section === 'subscriptions' && !failed && !pricingSchema.error) {
+    const prices = new Map(plans.rows.map(row => [row.id, Number(row.price ?? row.monthly_price ?? NaN)]))
+    return <PlatformSubscriptions today={platformToday()} fields={fields} lookups={lookups} guide={<SubscriptionSetupGuide />} rows={records.rows.map(row => {
+      const price = prices.get(String(row.plan_id))
+      return {
+        id: row.id,
+        restaurant_id: String(row.restaurant_id ?? ''),
+        plan_id: String(row.plan_id ?? ''),
+        status: String(row.status ?? 'trial'),
+        period_end: String(row.period_end ?? ''),
+        billing_reference: String(row.billing_reference ?? ''),
+        restaurant: names.get(String(row.restaurant_id)) ?? t('Unknown restaurant', 'ភោជនីយដ្ឋានមិនស្គាល់'),
+        plan: names.get(String(row.plan_id)) ?? t('Unknown plan', 'គម្រោងមិនស្គាល់'),
+        price: price !== undefined && Number.isFinite(price) ? price : null,
+      }
+    })} />
   }
   function title(row: PlatformRow) { return String(row.name ?? row.subject ?? names.get(String(row.restaurant_id)) ?? row.id) }
   return <div className="grid gap-7">
@@ -135,3 +191,32 @@ function DeletePlan({ t, id, name, subscriptions }: { t: Translate; id: string; 
   </div></details>
 }
 function Empty({ t }: { t: Translate }) { return <p className={`${panel} text-sm text-(--text-secondary)`}>{t('No records yet. New records will appear here.', 'មិនទាន់មានកំណត់ត្រាទេ។ កំណត់ត្រាថ្មីនឹងបង្ហាញនៅទីនេះ។')}</p> }
+
+// Audit values are sent to the browser, so secret-looking fields are masked on the server first.
+const SENSITIVE_KEY = /pass|hash|secret|token|key|otp|credential/i
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redact)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, SENSITIVE_KEY.test(k) ? '••••••' : redact(v)]))
+  return value ?? null
+}
+const show = (value: unknown) => value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+/** Fields whose value differs between before and after; values truncated for display. */
+function diff(before: unknown, after: unknown, lookupNames: Map<string, string>): AuditChange[] {
+  const b = (before && typeof before === 'object' ? before : {}) as Record<string, unknown>
+  const a = (after && typeof after === 'object' ? after : {}) as Record<string, unknown>
+  const skip = new Set(['id', 'created_at', 'updated_at'])
+  return [...new Set([...Object.keys(b), ...Object.keys(a)])].filter(k => !skip.has(k) && show(b[k]) !== show(a[k]))
+    .map(field => ({ field, before: (lookupNames.get(show(b[field])) || show(b[field])).slice(0, 200), after: (lookupNames.get(show(a[field])) || show(a[field])).slice(0, 200) }))
+}
+function cambodiaDay(value: string) {
+  const time = new Date(value)
+  return Number.isNaN(time.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(time)
+}
+/** A readable name for the changed record: its own name or subject, else its restaurant's name. */
+function auditTarget(before: unknown, after: unknown, recordId: string, lookupNames: Map<string, string>) {
+  const pick = (data: unknown, key: string) => data && typeof data === 'object' ? (data as Record<string, unknown>)[key] : undefined
+  const value = pick(after, 'name') ?? pick(before, 'name') ?? pick(after, 'subject') ?? pick(before, 'subject')
+  if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 120)
+  const restaurant = pick(after, 'restaurant_id') ?? pick(before, 'restaurant_id')
+  return lookupNames.get(String(restaurant ?? '')) || lookupNames.get(recordId) || ''
+}

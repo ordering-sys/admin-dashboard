@@ -13,6 +13,7 @@ export const SEASONAL_TEMPLATES = [
   { key: 'new_year', label: { en: 'New Year', km: 'ឆ្នាំថ្មីសកល' }, detail: { en: 'Midnight gala, gold deco and fireworks', km: 'ពិធីពាក់កណ្តាលអធ្រាត្រ គ្រឿងតុបតែងមាស និងកាំជ្រួច' }, accent: '#7d73d8', secondary: '#427ca8' },
   { key: 'water_festival', label: { en: 'Khmer Water Festival', km: 'ព្រះរាជពិធីបុណ្យអុំទូក' }, detail: { en: 'Dragon boats, floating lights and the full moon', km: 'ទូកង ប្រទីបអណ្តែតទឹក និងព្រះចន្ទពេញវង់' }, accent: '#319ec4', secondary: '#386baa' },
   { key: 'pchum_ben', label: { en: 'Pchum Ben', km: 'បុណ្យភ្ជុំបិណ្ឌ' }, detail: { en: 'Lotus flowers, candle light and the pagoda at dusk', km: 'ផ្កាឈូក ពន្លឺទៀន និងវត្តអារាមពេលល្ងាច' }, accent: '#c9a04e', secondary: '#6e1f2b' },
+  { key: 'angkor_wat', label: { en: 'Angkor Wat', km: 'ប្រាសាទអង្គរវត្ត' }, detail: { en: "The timeless beauty of Angkor Wat, golden sunlight and Cambodia's ancient heritage", km: 'សម្រស់ដ៏អមតៈនៃប្រាសាទអង្គរវត្ត ពន្លឺព្រះអាទិត្យពណ៌មាស និងមរតកវប្បធម៌ខ្មែរដ៏បុរាណ' }, accent: '#c9a24e', secondary: '#4a3324' },
 ] as const
 
 export type SeasonalTemplateKey = (typeof SEASONAL_TEMPLATES)[number]['key']

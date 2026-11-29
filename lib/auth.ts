@@ -46,7 +46,13 @@ export const authOptions: NextAuthOptions = {
         }
 
         // Report account restrictions only after verifying the password.
-        if (user.active === false) throw new Error('AccountDisabled');
+        if (user.active === false) {
+          // Tell the owner why, using the reason the platform owner gave when disabling the account.
+          const { data: log } = await supabase.from('platform_audit_logs').select('reason').eq('entity', 'accounts').eq('record_id', user.id)
+            .eq('after_data->>active', 'false').order('created_at', { ascending: false }).limit(1).maybeSingle();
+          const reason = typeof log?.reason === 'string' ? log.reason.trim().slice(0, 200) : '';
+          throw new Error(reason ? `AccountDisabled:${encodeURIComponent(reason)}` : 'AccountDisabled');
+        }
         if (user.role !== 'super_admin' && user.restaurant_id) {
           const { data: restaurant, error: restaurantError } = await supabase.from('platform_restaurants').select('status, operations_enabled').eq('id', user.restaurant_id).maybeSingle();
           if (restaurantError || !restaurant) throw new Error('WorkspaceUnavailable');

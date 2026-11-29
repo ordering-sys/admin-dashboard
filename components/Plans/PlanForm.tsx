@@ -5,7 +5,7 @@ import { Boxes, Check, Minus, Plus, Sparkles } from 'lucide-react'
 import { savePlatformRecord } from '@/app/platform/actions'
 import { useI18n } from '@/components/LanguageProvider'
 import type { FormState } from '@/lib/platform-schema'
-import { ACCENTS, CARD_STYLES, DEFAULT_ACCENT, accentHex, formatPlanPrice, featureLines, toAccent, type Accent, type CardStyle, type Plan } from './plan-format'
+import { ACCENTS, CARD_STYLES, DEFAULT_ACCENT, accentHex, formatPlanPrice, featureLines, setFeatureLine, THEMES_FEATURE, toAccent, type Accent, type CardStyle, type Plan } from './plan-format'
 import { FeaturePicker } from './FeaturePicker'
 import { PlanPerks } from './PlanPerks'
 import styles from './PlatformPlans.module.css'
@@ -40,7 +40,10 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
   const effectiveInterval = type === 'system' ? 'monthly' : interval
   const priceNumber = Number(price)
   const priceValid = price.trim() !== '' && Number.isFinite(priceNumber) && priceNumber >= 0 && priceNumber <= 1_000_000
-  const featureList = featureLines(features)
+  // On system plans the festival-themes line follows the Themes permissions, so the two can't disagree.
+  const themesLinked = type === 'system' && perksReady
+  const savedFeatures = themesLinked ? setFeatureLine(features, THEMES_FEATURE, seasonalTemplates.length > 0) : features
+  const featureList = featureLines(savedFeatures)
   const ready = name.trim() !== '' && priceValid
 
   const intervalLabel = (value: string) => value === 'monthly' ? t('Monthly', 'ប្រចាំខែ') : value === 'yearly' ? t('Yearly', 'ប្រចាំឆ្នាំ') : t('One time', 'ម្តង')
@@ -99,8 +102,8 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
         <Stepper name="staff_limit" label={t('Staff accounts', 'គណនីបុគ្គលិក')} value={staff} onChange={setStaff} />
       </div>}
 
-      <input type="hidden" name="features" value={features} />
-      <FeaturePicker value={features} onChange={setFeatures} templates={templates} />
+      <input type="hidden" name="features" value={savedFeatures} />
+      <FeaturePicker value={features} onChange={setFeatures} templates={templates} linked={themesLinked ? [THEMES_FEATURE] : []} />
 
       {type === 'system' && (perksReady ? <PlanPerks customColors={customColors} onCustomColors={setCustomColors} templates={seasonalTemplates} onTemplates={setSeasonalTemplates} />
         : <p className={styles.notice}>{t('Plan permissions (custom colours, themes) are available after the database update (database/PLAN-PERKS-SETUP.sql). Until then every shop can use them.', 'សិទ្ធិគម្រោង (ពណ៌ផ្ទាល់ខ្លួន រចនាប័ទ្ម) អាចប្រើបានបន្ទាប់ពីធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យ (database/PLAN-PERKS-SETUP.sql)។ រហូតដល់ពេលនោះ ហាងទាំងអស់អាចប្រើវាបាន។')}</p>)}

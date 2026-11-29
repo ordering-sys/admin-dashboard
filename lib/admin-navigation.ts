@@ -21,6 +21,7 @@ export const platformNavigation = [
   { href: '/platform/support', label: { en: 'Support', km: 'ជំនួយ' }, description: { en: 'Client requests & resolutions', km: 'សំណើអតិថិជន និងដំណោះស្រាយ' }, group: GROUPS.management, icon: LifeBuoy },
   { href: '/platform/audit', label: { en: 'Audit logs', km: 'កំណត់ត្រាសវនកម្ម' }, description: { en: 'Platform changes & actors', km: 'ការផ្លាស់ប្តូរ និងអ្នកធ្វើ' }, group: GROUPS.management, icon: ScrollText },
   { href: '/platform/settings', label: { en: 'System settings', km: 'ការកំណត់ប្រព័ន្ធ' }, description: { en: 'Platform identity & defaults', km: 'អត្តសញ្ញាណប្រព័ន្ធ និងតម្លៃលំនាំដើម' }, group: GROUPS.management, icon: Settings },
+  { href: '/platform/account', label: { en: 'My account', km: 'គណនីរបស់ខ្ញុំ' }, description: { en: 'Your sign-in & password', km: 'ការចូល និងពាក្យសម្ងាត់របស់អ្នក' }, group: GROUPS.management, icon: UserRound },
 ]
 
 export function navigationForRole(role: Role) {

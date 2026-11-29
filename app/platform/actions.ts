@@ -69,10 +69,18 @@ export async function savePlatformRecord(section: string, id: string | null, _st
   }
   if (section === 'plans' && data.offering_type === 'system' && data.billing_interval !== 'monthly') return { error: t('System plans are paid monthly. Choose Monthly as the payment frequency.', 'គម្រោងប្រព័ន្ធបង់ប្រចាំខែ។ សូមជ្រើសរើស ប្រចាំខែ ជាភាពញឹកញាប់នៃការទូទាត់។') }
   const db = createAdminClient()
+  if (section === 'settings' && id === null) {
+    // Platform settings are a single record: create it once, then edit it.
+    const { data: existing, error: settingsError } = await db.from('platform_settings').select('id').limit(1).maybeSingle()
+    if (settingsError) return { error: t('Could not verify settings. Please try again.', 'មិនអាចផ្ទៀងផ្ទាត់ការកំណត់បានទេ។ សូមព្យាយាមម្តងទៀត។') }
+    if (existing) return { error: t('Settings already exist. Reload the page and edit them instead.', 'ការកំណត់មានរួចហើយ។ សូមផ្ទុកទំព័រឡើងវិញ ហើយកែវាជំនួសវិញ។') }
+  }
   if (section === 'subscriptions') {
     const { data: plan, error: planError } = await db.from('platform_plans').select('offering_type, billing_interval').eq('id', data.plan_id).maybeSingle()
     if (planError || !plan) return { error: t('Could not verify the plan. Apply the plan pricing database update and try again.', 'មិនអាចផ្ទៀងផ្ទាត់គម្រោងបានទេ។ សូមអនុវត្តការធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យតម្លៃគម្រោង ហើយព្យាយាមម្តងទៀត។') }
     if (plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: t('This subscription form is for monthly system plans. Invoice optional add-on services separately.', 'ទម្រង់ការជាវនេះសម្រាប់គម្រោងប្រព័ន្ធប្រចាំខែ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។') }
+    const { data: restaurant, error: restaurantError } = await db.from('platform_restaurants').select('id').eq('id', data.restaurant_id).maybeSingle()
+    if (restaurantError || !restaurant) return { error: t('Choose a valid restaurant.', 'សូមជ្រើសរើសភោជនីយដ្ឋានត្រឹមត្រូវ។') }
   }
   if (section === 'plans') {
     // Before PLAN-STYLE-SETUP.sql the columns don't exist; save everything else and skip the style.
@@ -159,4 +167,140 @@ export async function setFeatureStatus(key: string, status: string): Promise<For
   revalidatePath('/platform', 'layout')
   revalidatePath('/website')
   return { success: t('Status saved.', 'បានរក្សាទុកស្ថានភាព។') }
+}
+
+/** Adds one month to a YYYY-MM-DD date, clamping to the last day of the month (Jan 31 → Feb 28/29). */
+function addOneMonth(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10)
+}
+
+/**
+ * Records a paid month: moves the period end forward one month from whichever is later,
+ * the current period end or today, and marks the subscription active. Audited like any edit.
+ */
+export async function renewSubscription(id: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  if (!uuid.test(id)) return { error: t('Invalid subscription.', 'ការជាវមិនត្រឹមត្រូវ។') }
+  const reference = String(form.get('billing_reference') ?? '').trim()
+  if (reference.length > 200) return { error: t('Check invoice or payment reference.', 'សូមពិនិត្យលេខយោងវិក្កយបត្រ ឬការទូទាត់។') }
+  const db = createAdminClient()
+  const { data: row, error } = await db.from('platform_subscriptions')
+    .select('restaurant_id, plan_id, status, period_end, billing_reference').eq('id', id).maybeSingle()
+  if (error || !row) return { error: t('Subscription not found or could not be loaded.', 'រកមិនឃើញការជាវ ឬមិនអាចផ្ទុកបានទេ។') }
+  if (row.status === 'cancelled') return { error: t('This subscription is cancelled. Edit it to reactivate first.', 'ការជាវនេះត្រូវបានបោះបង់។ សូមកែវាដើម្បីបើកឡើងវិញជាមុនសិន។') }
+  const { data: plan, error: planError } = await db.from('platform_plans').select('offering_type, billing_interval').eq('id', row.plan_id).maybeSingle()
+  if (planError || !plan || plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: t('Could not verify the plan for this subscription.', 'មិនអាចផ្ទៀងផ្ទាត់គម្រោងសម្រាប់ការជាវនេះបានទេ។') }
+  const today = platformToday()
+  const current = String(row.period_end ?? '').slice(0, 10)
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(current) && current > today ? current : today
+  const { error: writeError } = await db.rpc('platform_write', {
+    p_entity: 'subscriptions', p_id: id, p_actor: actor.id,
+    p_data: { restaurant_id: row.restaurant_id, plan_id: row.plan_id, status: 'active', period_end: addOneMonth(base), billing_reference: reference || String(row.billing_reference ?? '') },
+  })
+  if (writeError) return { error: t('Could not renew. Please try again.', 'មិនអាចបន្តបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  revalidatePath('/platform', 'layout')
+  return { success: t('Renewed for one month.', 'បានបន្តមួយខែ។') }
+}
+
+const supportStatuses = ['open', 'in_progress', 'resolved'] as const
+
+/** Moves a support ticket to another status without re-entering the ticket. Audited like any edit. */
+export async function setSupportStatus(id: string, status: string, _state: FormState, _form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  if (!uuid.test(id) || !(supportStatuses as readonly string[]).includes(status)) return { error: t('Invalid request.', 'សំណើមិនត្រឹមត្រូវ។') }
+  const db = createAdminClient()
+  const { data: row, error } = await db.from('platform_support_tickets')
+    .select('restaurant_id, subject, priority, status, notes').eq('id', id).maybeSingle()
+  if (error || !row) return { error: t('Request not found or could not be loaded.', 'រកមិនឃើញសំណើ ឬមិនអាចផ្ទុកបានទេ។') }
+  if (row.status === status) return { success: t('Already up to date.', 'បានធ្វើបច្ចុប្បន្នភាពរួចហើយ។') }
+  const { error: writeError } = await db.rpc('platform_write', {
+    p_entity: 'support', p_id: id, p_actor: actor.id,
+    p_data: { restaurant_id: row.restaurant_id, subject: row.subject, priority: row.priority, status, notes: row.notes },
+  })
+  if (writeError) return { error: t('Could not update. Please try again.', 'មិនអាចធ្វើបច្ចុប្បន្នភាពបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  revalidatePath('/platform', 'layout')
+  return { success: t('Status updated.', 'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាព។') }
+}
+
+/** Password rule shared with createClientAdmin: 8–72 bytes (bcrypt reads at most 72). */
+const validPassword = (password: string) => password.length >= 8 && Buffer.byteLength(password, 'utf8') <= 72
+
+/**
+ * Sets a new password for a client admin (restaurant owner) who can't sign in. Only accounts with
+ * the 'admin' role can be reset here, never another super admin. Audited through platform_write.
+ */
+export async function resetClientAdminPassword(id: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const password = String(form.get('password') ?? '')
+  const confirm = String(form.get('confirm_password') ?? '')
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(id)) return { error: t('Invalid account.', 'គណនីមិនត្រឹមត្រូវ។') }
+  if (!validPassword(password)) return { error: t('Use a password of 8–72 bytes.', 'សូមប្រើពាក្យសម្ងាត់ប្រវែង 8–72 បៃ។') }
+  if (password !== confirm) return { error: t('The two passwords do not match.', 'ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។') }
+  if (!reason || reason.length > 200) return { error: t('Enter a reason for the reset (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុនៃការកំណត់ឡើងវិញ (មិនលើសពី 200 តួអក្សរ)។') }
+  const db = createAdminClient()
+  const { data: account, error } = await db.from('admin_users').select('id, role').eq('id', id).maybeSingle()
+  if (error || !account) return { error: t('Account not found.', 'រកមិនឃើញគណនី។') }
+  if (account.role !== 'admin') return { error: t('Only client admin passwords can be reset here.', 'អាចកំណត់ពាក្យសម្ងាត់ឡើងវិញបានតែអ្នកគ្រប់គ្រងអតិថិជនប៉ុណ្ណោះនៅទីនេះ។') }
+  const password_hash = await bcrypt.hash(password, 10)
+  // platform_write does not accept password_hash for accounts, so update directly, scoped to client admins only.
+  const { data: updated, error: writeError } = await db.from('admin_users').update({ password_hash }).eq('id', id).eq('role', 'admin').select('id')
+  if (writeError || !updated?.length) {
+    console.error('Password reset failed:', writeError)
+    return { error: t('Could not reset the password. Please try again.', 'មិនអាចកំណត់ពាក្យសម្ងាត់ឡើងវិញបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  }
+  // Best-effort audit entry; the hash itself is never stored in the log.
+  const { data: me } = await db.from('admin_users').select('email').eq('id', actor.id).maybeSingle()
+  const { error: auditError } = await db.from('platform_audit_logs').insert({ actor_id: actor.id, actor_email: me?.email ?? null, entity: 'accounts', record_id: id, action: 'updated', reason, before_data: { id }, after_data: { id, password: 'reset' } })
+  if (auditError) console.warn('Password reset audit entry not saved:', auditError.message)
+  revalidatePath('/platform', 'layout')
+  return { success: t('Password reset. Share the new password with the owner securely.', 'បានកំណត់ពាក្យសម្ងាត់ឡើងវិញ។ សូមចែករំលែកពាក្យសម្ងាត់ថ្មីជាមួយម្ចាស់ដោយសុវត្ថិភាព។') }
+}
+
+/** The signed-in super admin changes their own password; the current password is required. */
+export async function changeOwnPassword(_state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const current = String(form.get('current_password') ?? '')
+  const password = String(form.get('password') ?? '')
+  const confirm = String(form.get('confirm_password') ?? '')
+  if (!current) return { error: t('Enter your current password.', 'សូមបញ្ចូលពាក្យសម្ងាត់បច្ចុប្បន្នរបស់អ្នក។') }
+  if (!validPassword(password)) return { error: t('Use a new password of 8–72 bytes.', 'សូមប្រើពាក្យសម្ងាត់ថ្មីប្រវែង 8–72 បៃ។') }
+  if (password !== confirm) return { error: t('The new passwords do not match.', 'ពាក្យសម្ងាត់ថ្មីទាំងពីរមិនដូចគ្នាទេ។') }
+  if (password === current) return { error: t('Choose a password different from your current one.', 'សូមជ្រើសពាក្យសម្ងាត់ខុសពីពាក្យសម្ងាត់បច្ចុប្បន្ន។') }
+  const db = createAdminClient()
+  const { data: me, error } = await db.from('admin_users').select('password_hash').eq('id', actor.id).eq('role', 'super_admin').maybeSingle()
+  if (error || !me?.password_hash) return { error: t('Could not load your account. Please try again.', 'មិនអាចផ្ទុកគណនីរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  // Same message for a wrong password whatever the cause, and bcrypt keeps the timing even.
+  if (!await bcrypt.compare(current, String(me.password_hash))) return { error: t('Your current password is incorrect.', 'ពាក្យសម្ងាត់បច្ចុប្បន្នរបស់អ្នកមិនត្រឹមត្រូវទេ។') }
+  const password_hash = await bcrypt.hash(password, 10)
+  const { data: updated, error: updateError } = await db.from('admin_users').update({ password_hash })
+    .eq('id', actor.id).eq('role', 'super_admin').select('id').maybeSingle()
+  if (updateError || !updated) return { error: t('Could not change your password. Please try again.', 'មិនអាចប្តូរពាក្យសម្ងាត់របស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  return { success: t('Password changed. Use it the next time you sign in.', 'បានប្តូរពាក្យសម្ងាត់។ សូមប្រើវានៅពេលចូលលើកក្រោយ។') }
+}
+
+/**
+ * Turns an activated workspace off again (the reverse of activateWorkspace). The restaurant stays
+ * approved and its data is kept; its staff are sent to the setup page until it is activated again.
+ */
+export async function deactivateWorkspace(id: string, _state: FormState, form: FormData): Promise<FormState> {
+  await requirePlatformOwner()
+  const t = await getT()
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(id)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
+  if (!reason || reason.length > 200) return { error: t('Enter a reason (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុ (មិនលើសពី 200 តួអក្សរ)។') }
+  const { data: updated, error } = await createAdminClient().from('platform_restaurants')
+    .update({ operations_enabled: false }).eq('id', id).eq('operations_enabled', true).select('id').maybeSingle()
+  if (error) return { error: t('Could not deactivate the workspace. Please try again.', 'មិនអាចបិទកន្លែងធ្វើការបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  if (!updated) return { success: t('Workspace is already inactive.', 'កន្លែងធ្វើការបានបិទរួចហើយ។') }
+  console.info('Workspace deactivated', { restaurant: id, reason })
+  revalidatePath('/platform', 'layout')
+  revalidatePath('/workspace-setup')
+  return { success: t('Workspace deactivated. Its data is kept; activate it again at any time.', 'បានបិទកន្លែងធ្វើការ។ ទិន្នន័យត្រូវបានរក្សាទុក; អាចដំណើរការវាឡើងវិញនៅពេលណាក៏បាន។') }
 }

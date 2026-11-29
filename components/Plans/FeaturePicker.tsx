@@ -13,13 +13,16 @@ import styles from './PlatformPlans.module.css'
  * "Everything in Starter") are kept as custom lines, listed first, so the public card reads naturally.
  * The value is the same newline-separated text the public Plans page already reads.
  */
-export function FeaturePicker({ value, onChange, templates }: { value: string; onChange: (value: string) => void; templates: Plan[] }) {
+/** `linked` lines are set elsewhere in the form (e.g. by the Themes permissions) and are not shown as checkboxes here. */
+export function FeaturePicker({ value, onChange, templates, linked = [] }: { value: string; onChange: (value: string) => void; templates: Plan[]; linked?: string[] }) {
   const { t, lang } = useI18n()
   const [draft, setDraft] = useState('')
   const lines = featureLines(value)
   const chosen = new Set(lines)
   const custom = lines.filter(line => !CATALOG_FEATURES.includes(line))
-  const included = CATALOG_FEATURES.filter(feature => chosen.has(feature)).length
+  const pickable = CATALOG_FEATURES.filter(feature => !linked.includes(feature))
+  const included = pickable.filter(feature => chosen.has(feature)).length
+  const groups = FEATURE_GROUPS.map(group => ({ ...group, items: group.items.filter(item => !linked.includes(item.en)) })).filter(group => group.items.length > 0)
 
   // Custom lines first (in their order), then ticked catalog features in catalog order.
   const save = (customLines: string[], catalog: Set<string>) =>
@@ -50,7 +53,7 @@ export function FeaturePicker({ value, onChange, templates }: { value: string; o
   return <div className={styles.field}>
     <div className={styles.featureHead}>
       <span className={styles.label}>{t('What’s included', 'អ្វីដែលរួមបញ្ចូល')}
-        <small>{t(`${included} of ${CATALOG_FEATURES.length} system features`, `មុខងារប្រព័ន្ធ ${included} ក្នុងចំណោម ${CATALOG_FEATURES.length}`)}</small></span>
+        <small>{t(`${included} of ${pickable.length} system features`, `មុខងារប្រព័ន្ធ ${included} ក្នុងចំណោម ${pickable.length}`)}</small></span>
       {templates.length > 0 && <div className={styles.copyFrom}>
         <Select label={t('Copy features from another plan', 'ចម្លងមុខងារពីគម្រោងផ្សេង')} value={null} align="right"
           placeholder={t('Copy from plan…', 'ចម្លងពីគម្រោង…')}
@@ -59,9 +62,10 @@ export function FeaturePicker({ value, onChange, templates }: { value: string; o
       </div>}
     </div>
     <p className={styles.hint}>{t('Ticked items appear on the public Plans page in English, in this order.', 'ធាតុដែលបានធីកបង្ហាញលើទំព័រគម្រោងសាធារណៈជាភាសាអង់គ្លេស តាមលំដាប់នេះ។')}</p>
+    {linked.length > 0 && <p className={styles.hint}>{t('Festival website themes are listed automatically when you tick any theme under “What this plan unlocks”.', 'រចនាប័ទ្មគេហទំព័របុណ្យត្រូវបានរាយបញ្ជីដោយស្វ័យប្រវត្តិ នៅពេលអ្នកធីករចនាប័ទ្មណាមួយក្រោម “អ្វីដែលគម្រោងនេះបើកឱ្យប្រើ”។')}</p>}
 
     <div className={styles.featureGroups}>
-      {FEATURE_GROUPS.map(group => {
+      {groups.map(group => {
         const on = group.items.filter(item => chosen.has(item.en)).length
         const all = on === group.items.length
         return <fieldset key={group.key} className={styles.featureGroup}>

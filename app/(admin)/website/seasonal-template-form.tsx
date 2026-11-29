@@ -128,6 +128,24 @@ function PchumBenPagodaArtwork() {
   </svg>
 }
 
+/* Angkor Wat artwork ("Golden Stone") — matching owner-website/components/site/angkor-wat (no icon library). */
+function AngkorWatTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M17 34C16 24 19 14 24 6C29 14 32 24 31 34Z" fill="currentColor" fillOpacity=".3" />
+    <path d="M17 28H31M18 22H30M20 16H28" strokeOpacity=".7" />
+    <path d="M12 42V34H36V42M8 42H40" />
+  </svg>
+}
+
+function AngkorWatTempleArtwork() {
+  return <svg viewBox="0 0 112 112" fill="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <circle cx="56" cy="60" r="30" fillOpacity=".3" />
+    <path d="M4 104V98H108V104ZM8 98V88H104V98ZM30 88V74H82V88Z" />
+    <path d="M48 74C47 56 50 40 56 26C62 40 65 56 64 74ZM30 76C29 64 31 54 35 46C39 54 41 64 40 76ZM72 76C71 64 73 54 77 46C81 54 83 64 82 76Z" />
+    <path d="M39 74C38 64 40 56 44 50C48 56 49 64 49 74ZM63 74C63 64 64 56 68 50C72 56 74 64 73 74Z" fillOpacity=".6" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
@@ -146,6 +164,9 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
   } else if (kind === 'pchum_ben') {
     tileIcon = <PchumBenTileArtwork />
     watermarkIcon = <PchumBenPagodaArtwork />
+  } else if (kind === 'angkor_wat') {
+    tileIcon = <AngkorWatTileArtwork />
+    watermarkIcon = <AngkorWatTempleArtwork />
   } else {
     tileIcon = <WaterFestivalTileArtwork />
     watermarkIcon = <WaterFestivalMoonArtwork />

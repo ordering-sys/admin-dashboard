@@ -120,3 +120,15 @@ export function formatPlanPrice(price: number, interval: string, lang: Lang) {
   const { amount, per } = priceParts(price, interval, lang)
   return `${amount} ${per}`
 }
+
+/** Public line for festival themes. On system plans it follows the Themes permissions instead of being ticked by hand. */
+export const THEMES_FEATURE = 'Website themes for festivals and events (Khmer New Year, Water Festival and more)'
+
+/** Feature text with one catalog line forced on or off; custom lines first, then catalog order (as FeaturePicker saves). */
+export function setFeatureLine(text: string, feature: string, on: boolean) {
+  const lines = featureLines(text).filter(line => line !== feature)
+  const custom = lines.filter(line => !CATALOG_FEATURES.includes(line))
+  const catalog = new Set(lines.filter(line => CATALOG_FEATURES.includes(line)))
+  if (on) catalog.add(feature)
+  return [...custom, ...CATALOG_FEATURES.filter(line => catalog.has(line))].join('\n')
+}

@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Building2, Check, ChevronRight, CirclePause, Clock3, Info, Plus, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
+import { Building2, Check, ChevronRight, CirclePause, Clock3, Info, KeyRound, Plus, Search, ShieldCheck, ShieldOff, UserPlus, Users, X } from 'lucide-react'
 import { PlatformForm } from '@/components/PlatformForm'
-import { activateWorkspace, createClientAdmin, savePlatformRecord, setClientAdminAccess } from '@/app/platform/actions'
+import { activateWorkspace, createClientAdmin, deactivateWorkspace, resetClientAdminPassword, savePlatformRecord, setClientAdminAccess } from '@/app/platform/actions'
 import { optionLabel, type FormField } from '@/lib/platform-schema'
 import { useI18n } from '@/components/LanguageProvider'
 import { Select } from '@/components/Select'
@@ -22,7 +22,9 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
   const [dialogState, setDialog] = useState<DialogState | null>(null)
   const dialog = dialogState?.kind === 'setup'
     ? { ...dialogState, row: restaurants.find(row => row.id === dialogState.row.id) ?? dialogState.row }
-    : dialogState
+    : dialogState?.kind === 'access'
+      ? { ...dialogState, row: accounts.find(row => row.id === dialogState.row.id) ?? dialogState.row }
+      : dialogState
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const names = new Map(restaurants.map(row => [row.id, row.name]))
@@ -32,7 +34,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
   const lookups = { restaurant_id: restaurants.map(row => ({ id: row.id, name: row.name })) }
   const total = tab === 'restaurants' ? restaurants.length : accounts.length
   const shown = tab === 'restaurants' ? visibleRestaurants.length : visibleAccounts.length
-  const dialogTitle = dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : dialog?.row.active === false ? t('Enable admin account', 'បើកគណនីអ្នកគ្រប់គ្រង') : t('Disable admin account', 'បិទគណនីអ្នកគ្រប់គ្រង')
+  const dialogTitle = dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : t('Manage admin account', 'គ្រប់គ្រងគណនីអ្នកគ្រប់គ្រង')
   const setupAdmins = dialog?.kind === 'setup' ? accounts.filter(account => account.restaurant_id === dialog.row.id && account.active !== false) : []
 
   useEffect(() => {
@@ -100,7 +102,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
     </section>
 
     {dialog && <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} onCancel={() => setDialog(null)} onClick={event => { if (event.target === event.currentTarget) setDialog(null) }}>
-      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'restaurant' || dialog.kind === 'setup' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'setup' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : t(`Change account access for ${dialog.row.name || dialog.row.email}.`, `ផ្លាស់ប្តូរសិទ្ធិគណនីសម្រាប់ ${dialog.row.name || dialog.row.email}។`)}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
+      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'restaurant' || dialog.kind === 'setup' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'setup' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : `${dialog.row.name || ''}${dialog.row.name ? ' · ' : ''}${dialog.row.email}`}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
       <div className={styles.dialogBody}>
         {dialog.kind === 'setup' ? <div className={styles.setupGuide}>
           <ol className={styles.checklist}>
@@ -113,12 +115,34 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
             ].map((step, index) => <li key={step.key} data-complete={step.done}><span className={styles.stepMark}>{step.done ? <Check size={15} /> : index + 1}</span><div><h3>{step.title}</h3><p>{step.detail}</p></div></li>)}
           </ol>
           {!dialog.row.operations_enabled && <div className={styles.setupExplanation}><Info size={17} /><p>{t('Activation gives linked admins access to this restaurant’s menu, tables, orders, and staff. New restaurants start with an empty menu.', 'ការដំណើរការផ្តល់ឱ្យអ្នកគ្រប់គ្រងដែលភ្ជាប់ នូវសិទ្ធិចូលប្រើម៉ឺនុយ តុ ការកុម្ម៉ង់ និងបុគ្គលិករបស់ភោជនីយដ្ឋាននេះ។ ភោជនីយដ្ឋានថ្មីចាប់ផ្តើមដោយម៉ឺនុយទទេ។')}</p></div>}
+          {dialog.row.operations_enabled && <details className="rounded-xl border border-(--bg-border) p-4">
+            <summary className="min-h-10 cursor-pointer content-center text-sm font-semibold text-(--danger)">{t('Deactivate workspace', 'បិទកន្លែងធ្វើការ')}</summary>
+            <p className="mb-4 mt-2 text-xs leading-5 text-(--text-secondary)">{t('Staff are sent to the setup page and guests can’t order until you activate it again. Menu, tables, orders and staff are kept. To block sign-in completely, suspend the restaurant instead.', 'បុគ្គលិកនឹងត្រូវបញ្ជូនទៅទំព័ររៀបចំ ហើយភ្ញៀវមិនអាចកុម្ម៉ង់បានទេ រហូតដល់អ្នកដំណើរការវាឡើងវិញ។ ម៉ឺនុយ តុ ការកុម្ម៉ង់ និងបុគ្គលិកត្រូវបានរក្សាទុក។ ដើម្បីរារាំងការចូលទាំងស្រុង សូមផ្អាកភោជនីយដ្ឋានជំនួសវិញ។')}</p>
+            <PlatformForm key={`deactivate-${dialog.row.id}`} action={deactivateWorkspace.bind(null, dialog.row.id)} fields={[{ name: 'reason', label: { en: 'Reason', km: 'មូលហេតុ' }, required: true }]} label={t('Deactivate workspace', 'បិទកន្លែងធ្វើការ')} tone="danger" confirmMessage={t(`Deactivate the workspace for ${dialog.row.name}? Staff and guests lose access until you activate it again.`, `បិទកន្លែងធ្វើការសម្រាប់ ${dialog.row.name}? បុគ្គលិក និងភ្ញៀវនឹងបាត់សិទ្ធិរហូតដល់អ្នកដំណើរការវាឡើងវិញ។`)} />
+          </details>}
           {!dialog.row.operations_enabled && <PlatformForm key={dialog.row.id} action={activateWorkspace.bind(null, dialog.row.id)} fields={[]} label={t('Activate workspace', 'ដំណើរការកន្លែងធ្វើការ')} disabled={dialog.row.status !== 'active' || !setupAdmins.length || !dialog.row.subscription} />}
           <p className={styles.setupOutcome}>{dialog.row.status !== 'active' ? t('Client sign-in is blocked until the restaurant is approved.', 'ការចូលរបស់អតិថិជនត្រូវបានរារាំង រហូតដល់ភោជនីយដ្ឋានត្រូវបានអនុម័ត។') : !setupAdmins.length ? t('Create or enable a linked admin account so the owner can sign in.', 'បង្កើត ឬបើកគណនីអ្នកគ្រប់គ្រងដែលភ្ជាប់ ដើម្បីឱ្យម្ចាស់អាចចូលបាន។') : dialog.row.operations_enabled ? t('Enabled client admins can open their restaurant workspace.', 'អ្នកគ្រប់គ្រងអតិថិជនដែលបានបើក អាចបើកកន្លែងធ្វើការភោជនីយដ្ឋានរបស់ពួកគេបាន។') : !dialog.row.subscription ? t('Add a trial or active subscription for this restaurant before activating its workspace.', 'បន្ថែមការជាវសាកល្បង ឬសកម្មសម្រាប់ភោជនីយដ្ឋាននេះ មុនដំណើរការកន្លែងធ្វើការ។') : t('Client admins can sign in now. They will see the setup progress page while the workspace is being prepared.', 'អ្នកគ្រប់គ្រងអតិថិជនអាចចូលបានឥឡូវនេះ។ ពួកគេនឹងឃើញទំព័រវឌ្ឍនភាព ខណៈកន្លែងធ្វើការកំពុងត្រូវបានរៀបចំ។')}</p>
           <div className={styles.setupActions}>{!setupAdmins.length && <button className={styles.primary} onClick={() => setDialog({ kind: 'admin', restaurantId: dialog.row.id })}><UserPlus size={16} />{t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន')}</button>}{dialog.row.status !== 'active' && <button className={styles.secondary} onClick={() => setDialog({ kind: 'restaurant', row: dialog.row })}>{t('Edit restaurant status', 'កែស្ថានភាពភោជនីយដ្ឋាន')}</button>}{!dialog.row.subscription && !dialog.row.operations_enabled && <Link className={styles.secondary} href="/platform/subscriptions">{t('Add subscription', 'បន្ថែមការជាវ')}</Link>}</div>
         </div> : dialog.kind === 'restaurant' ? <PlatformForm action={savePlatformRecord.bind(null, 'clients', dialog.row?.id ?? null)} fields={restaurantFields} values={dialog.row && { name: dialog.row.name, contact_email: dialog.row.contact_email, status: dialog.row.status }} label={dialog.row ? t('Save restaurant', 'រក្សាទុកភោជនីយដ្ឋាន') : t('Add restaurant', 'បន្ថែមភោជនីយដ្ឋាន')} /> : dialog.kind === 'admin' ? <PlatformForm action={createClientAdmin} values={{ restaurant_id: dialog.restaurantId ?? '' }} fields={[
           { name: 'restaurant_id', label: { en: 'Restaurant', km: 'ភោជនីយដ្ឋាន' }, type: 'select', required: true }, { name: 'name', label: { en: 'Full name', km: 'ឈ្មោះពេញ' }, required: true }, { name: 'email', label: { en: 'Email address', km: 'អាសយដ្ឋានអ៊ីមែល' }, type: 'email', required: true }, { name: 'password', label: { en: 'Initial password', km: 'ពាក្យសម្ងាត់ដំបូង' }, type: 'password', required: true },
-        ]} lookups={lookups} label={t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន')} disabled={!restaurants.length} /> : <PlatformForm action={setClientAdminAccess.bind(null, dialog.row.id, dialog.row.active === false)} fields={[{ name: 'reason', label: { en: 'Reason for access change', km: 'មូលហេតុនៃការផ្លាស់ប្តូរសិទ្ធិ' }, required: true }]} label={dialog.row.active === false ? t('Enable account', 'បើកគណនី') : t('Disable account', 'បិទគណនី')} />}
+        ]} lookups={lookups} label={t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន')} disabled={!restaurants.length} /> : <div className="grid gap-4">
+          <section className="grid gap-3 rounded-xl border border-(--bg-border) p-4" aria-labelledby="access-title">
+            <div className="flex items-start gap-3"><span className={`grid size-9 shrink-0 place-items-center rounded-xl ${dialog.row.active === false ? 'bg-(--primary-glow) text-(--primary)' : 'bg-(--danger)/10 text-(--danger)'}`}>{dialog.row.active === false ? <ShieldCheck size={17} aria-hidden /> : <ShieldOff size={17} aria-hidden />}</span>
+              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 id="access-title" className="text-sm font-semibold">{t('Account access', 'សិទ្ធិចូលគណនី')}</h3>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${dialog.row.active === false ? 'bg-(--danger)/10 text-(--danger)' : 'bg-(--fresh)/10 text-(--fresh)'}`}>{dialog.row.active === false ? t('Disabled', 'បានបិទ') : t('Active', 'សកម្ម')}</span></div>
+                <p className="mt-1 text-xs leading-5 text-(--text-secondary)">{dialog.row.active === false ? t('This admin can’t sign in. Enable the account to restore access.', 'អ្នកគ្រប់គ្រងនេះមិនអាចចូលបានទេ។ បើកគណនីដើម្បីស្តារសិទ្ធិ។') : t('Disabling signs this admin out everywhere at once. Their data is kept.', 'ការបិទនឹងចាកចេញអ្នកគ្រប់គ្រងនេះពីគ្រប់ទីកន្លែងភ្លាមៗ។ ទិន្នន័យរបស់ពួកគេត្រូវបានរក្សាទុក។')}</p></div></div>
+          <PlatformForm key={`access-${dialog.row.id}`} tone={dialog.row.active === false ? 'primary' : 'danger'} confirmMessage={dialog.row.active === false ? undefined : t(`Disable ${dialog.row.email}? They will be signed out and can't sign in until enabled again.`, `បិទ ${dialog.row.email}? ពួកគេនឹងត្រូវចាកចេញ ហើយមិនអាចចូលបានរហូតដល់បើកវិញ។`)} action={setClientAdminAccess.bind(null, dialog.row.id, dialog.row.active === false)} fields={[{ name: 'reason', label: { en: 'Reason for access change', km: 'មូលហេតុនៃការផ្លាស់ប្តូរសិទ្ធិ' }, required: true }]} label={dialog.row.active === false ? t('Enable account', 'បើកគណនី') : t('Disable account', 'បិទគណនី')} />
+          </section>
+          <section className="grid gap-3 rounded-xl border border-(--bg-border) p-4" aria-labelledby="reset-password-title">
+            <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--primary-glow) text-(--primary)"><KeyRound size={17} aria-hidden /></span><div><h3 id="reset-password-title" className="text-sm font-semibold">{t('Reset password', 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ')}</h3>
+              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">{t('For an owner who can’t sign in. Their old password stops working immediately. Share the new one privately, never in a group chat.', 'សម្រាប់ម្ចាស់ដែលមិនអាចចូលបាន។ ពាក្យសម្ងាត់ចាស់ឈប់ដំណើរការភ្លាមៗ។ សូមចែករំលែកពាក្យសម្ងាត់ថ្មីជាឯកជន កុំផ្ញើក្នុងក្រុមជជែក។')}</p></div></div>
+            <PlatformForm key={`reset-${dialog.row.id}`} action={resetClientAdminPassword.bind(null, dialog.row.id)} fields={[
+              { name: 'password', label: { en: 'New password', km: 'ពាក្យសម្ងាត់ថ្មី' }, type: 'password', required: true },
+              { name: 'confirm_password', label: { en: 'Confirm new password', km: 'បញ្ជាក់ពាក្យសម្ងាត់ថ្មី' }, type: 'password', required: true },
+              { name: 'reason', label: { en: 'Reason for reset', km: 'មូលហេតុនៃការកំណត់ឡើងវិញ' }, required: true },
+            ]} label={t('Reset password', 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ')} confirmMessage={t(`Set a new password for ${dialog.row.email}? Their current password will stop working.`, `កំណត់ពាក្យសម្ងាត់ថ្មីសម្រាប់ ${dialog.row.email}? ពាក្យសម្ងាត់បច្ចុប្បន្នរបស់ពួកគេនឹងឈប់ដំណើរការ។`)} />
+          </section>
+        </div>}
       </div>
     </dialog>}
   </div>

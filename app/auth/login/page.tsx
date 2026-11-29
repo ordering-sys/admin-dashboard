@@ -39,6 +39,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ email: MessageKey | ''; password: MessageKey | '' }>({ email: '', password: '' });
   const [authError, setAuthError] = useState<MessageKey | ''>('');
+  // Reason the platform owner gave when disabling this account, shown to the owner.
+  const [authReason, setAuthReason] = useState('');
   const [loading, setLoading] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -52,6 +54,7 @@ export default function LoginPage() {
     const nextErrors = { email: emailError(cleanEmail), password: passwordError(cleanPassword) };
     setFieldErrors(nextErrors);
     setAuthError('');
+    setAuthReason('');
     if (nextErrors.email || nextErrors.password) {
       (nextErrors.email ? emailRef : passwordRef).current?.focus();
       return;
@@ -66,7 +69,11 @@ export default function LoginPage() {
       });
 
       if (result?.error || !result?.ok) {
-        const code = result?.error as MessageKey | undefined;
+        const [rawCode, rawReason] = (result?.error ?? '').split(':');
+        const code = rawCode as MessageKey | undefined;
+        let reason = '';
+        try { reason = rawReason ? decodeURIComponent(rawReason) : ''; } catch { reason = ''; }
+        setAuthReason(code === 'AccountDisabled' ? reason : '');
         setAuthError(code && AUTH_ERRORS.includes(code) ? code : 'invalidCredentials');
       } else {
         // Start a fresh document so pages cached for a previous account cannot
@@ -92,7 +99,7 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="admin-auth-form flex flex-col gap-5">
-          {authError && <div id="auth-error" role="alert" className="admin-auth-banner"><AlertCircle size={18} aria-hidden="true" /><p>{t(MESSAGES[authError])}</p></div>}
+          {authError && <div id="auth-error" role="alert" className="admin-auth-banner"><AlertCircle size={18} aria-hidden="true" /><div><p>{t(MESSAGES[authError])}</p>{authReason && <p className="admin-auth-reason"><strong>{t('Reason:', 'មូលហេតុ៖')}</strong> {authReason}</p>}</div></div>}
           <div className="admin-auth-field">
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
               {t('Email', 'អ៊ីមែល')}
