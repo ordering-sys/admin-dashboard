@@ -7,6 +7,7 @@ import type { Bilingual } from '@/lib/i18n'
 export const SUBSCRIPTION_GRACE_DAYS = 3
 
 export type RestaurantPlan = {
+  planId: string
   planName: string
   staffLimit: number
   tableLimit: number
@@ -28,6 +29,7 @@ export const getRestaurantPlan = cache(async (restaurantId: string): Promise<Res
   if (!data) return { plan: null, error: false }
   const row = data as Record<string, unknown>
   const plan = {
+    planId: String(row.plan_id ?? ''),
     planName: String(row.plan_name ?? 'Current'),
     staffLimit: Number(row.staff_limit),
     tableLimit: Number(row.table_limit),

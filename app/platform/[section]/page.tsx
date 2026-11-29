@@ -6,6 +6,9 @@ import { PlatformSetupNotice } from '@/components/PlatformSetupNotice'
 import { savePlatformRecord, createClientAdmin, setClientAdminAccess, deletePlan } from '../actions'
 import { PlatformClients } from '@/components/PlatformClients'
 import { SubscriptionSetupGuide } from '@/components/SubscriptionSetupGuide'
+import { PlatformPlans } from '@/components/Plans/PlatformPlans'
+import { isCardStyle, toAccent } from '@/components/Plans/plan-format'
+import { PERK_CUSTOM_COLORS, templatesFromPerks } from '@/lib/perks'
 import { getLang } from '@/lib/i18n-server'
 import { createT, type Lang, type Translate } from '@/lib/i18n'
 import { optionLabel } from '@/lib/platform-schema'
@@ -59,6 +62,27 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
     }
     return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, subscription: currentSubscription.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} />
   }
+  if (section === 'plans' && !failed && !pricingSchema.error) {
+    // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.
+    const styleColumns = await createAdminClient().from('platform_plans').select('card_style').limit(1)
+    const perkColumns = await createAdminClient().from('platform_plans').select('perks').limit(1)
+    return <PlatformPlans pricingUrl={publicPricingUrl()} styleReady={!styleColumns.error} perksReady={!perkColumns.error} plans={records.rows.map(row => ({
+      id: row.id,
+      name: String(row.name ?? ''),
+      offering_type: row.offering_type === 'addon' ? 'addon' : 'system',
+      billing_interval: row.billing_interval === 'yearly' || row.billing_interval === 'one_time' ? row.billing_interval : 'monthly',
+      price: Number(row.price ?? row.monthly_price ?? 0),
+      staff_limit: Number(row.staff_limit ?? 1),
+      table_limit: Number(row.table_limit ?? 1),
+      features: String(row.features ?? ''),
+      status: row.status === 'archived' ? 'archived' : 'active',
+      card_style: isCardStyle(row.card_style) ? row.card_style : 'standard',
+      accent: toAccent(row.accent),
+      custom_colors: Array.isArray(row.perks) && (row.perks as unknown[]).includes(PERK_CUSTOM_COLORS),
+      seasonal_templates: Array.isArray(row.perks) ? templatesFromPerks(row.perks as string[]) : [],
+      subscriptions: subscriptionCount.get(row.id) ?? 0,
+    }))} />
+  }
   function title(row: PlatformRow) { return String(row.name ?? row.subject ?? names.get(String(row.restaurant_id)) ?? row.id) }
   return <div className="grid gap-7">
     <Header t={t} title={t(config.title)} description={t(config.description)} />
@@ -89,6 +113,14 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
       {section === 'clients' && <section className={panel}><h2 className="mb-4 text-lg font-semibold">{t('Client admin accounts', 'គណនីអ្នកគ្រប់គ្រងអតិថិជន')}</h2><div className="grid gap-4">{!accounts.data?.length && <p className="text-sm text-(--text-secondary)">{t('No client admins yet.', 'មិនទាន់មានអ្នកគ្រប់គ្រងអតិថិជនទេ។')}</p>}{accounts.data?.map(account => <article key={account.id} className="rounded-xl border border-(--bg-border) p-4"><h3 className="font-semibold">{account.name} · {account.active === false ? t('Disabled', 'បានបិទ') : t('Enabled', 'បានបើក')}</h3><p className="mt-1 break-all text-sm text-(--text-secondary)">{account.email} · {names.get(account.restaurant_id) ?? t('Legacy account — restaurant not assigned', 'គណនីចាស់ — មិនទាន់ភ្ជាប់ភោជនីយដ្ឋាន')}</p><details className="mt-3"><summary className="cursor-pointer text-sm text-(--primary)">{t('Manage access', 'គ្រប់គ្រងសិទ្ធិ')}</summary><div className="mt-4 max-w-md"><PlatformForm action={setClientAdminAccess.bind(null, account.id, account.active === false)} fields={[{ name: 'reason', label: { en: 'Reason for access change', km: 'មូលហេតុនៃការផ្លាស់ប្តូរសិទ្ធិ' }, required: true }]} label={account.active === false ? t('Enable account', 'បើកគណនី') : t('Disable account', 'បិទគណនី')} /></div></details></article>)}</div></section>}
     </>}
   </div>
+}
+
+/** The public website's Plans page, when NEXT_PUBLIC_SITE_URL is configured. */
+function publicPricingUrl() {
+  try {
+    const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '')
+    return ['http:', 'https:'].includes(site.protocol) ? new URL('/pricing', site).href : null
+  } catch { return null }
 }
 
 function Header({ t, title, description }: { t: Translate; title: string; description: string }) {

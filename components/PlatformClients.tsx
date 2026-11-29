@@ -7,6 +7,7 @@ import { PlatformForm } from '@/components/PlatformForm'
 import { activateWorkspace, createClientAdmin, savePlatformRecord, setClientAdminAccess } from '@/app/platform/actions'
 import { optionLabel, type FormField } from '@/lib/platform-schema'
 import { useI18n } from '@/components/LanguageProvider'
+import { Select } from '@/components/Select'
 import styles from './PlatformClients.module.css'
 
 type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; subscription: { plan: string; status: string; period_end: string } | null }
@@ -68,7 +69,8 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
       <div className={styles.tabs} aria-label={t('Directory views', 'ទិដ្ឋភាពបញ្ជី')}><button aria-pressed={tab === 'restaurants'} onClick={() => changeTab('restaurants')}><Building2 size={16} />{t('Restaurants', 'ភោជនីយដ្ឋាន')}<span>{restaurants.length}</span></button><button aria-pressed={tab === 'accounts'} onClick={() => changeTab('accounts')}><Users size={16} />{t('Client admins', 'អ្នកគ្រប់គ្រងអតិថិជន')}<span>{accounts.length}</span></button></div>
       <div className={styles.toolbar}>
         <div className={styles.search}><Search size={18} aria-hidden="true" /><input aria-label={tab === 'restaurants' ? t('Search restaurants by name or email', 'ស្វែងរកភោជនីយដ្ឋានតាមឈ្មោះ ឬអ៊ីមែល') : t('Search admins by name, email, or restaurant', 'ស្វែងរកអ្នកគ្រប់គ្រងតាមឈ្មោះ អ៊ីមែល ឬភោជនីយដ្ឋាន')} placeholder={tab === 'restaurants' ? t('Search restaurants or email…', 'ស្វែងរកភោជនីយដ្ឋាន ឬអ៊ីមែល…') : t('Search admins or restaurants…', 'ស្វែងរកអ្នកគ្រប់គ្រង ឬភោជនីយដ្ឋាន…')} value={search} onChange={event => setSearch(event.target.value)} />{search && <button aria-label={t('Clear search', 'សម្អាតការស្វែងរក')} onClick={() => setSearch('')}><X size={16} /></button>}</div>
-        <select aria-label={t('Filter by status', 'ត្រងតាមស្ថានភាព')} value={status} onChange={event => setStatus(event.target.value)}><option value="all">{t('All statuses', 'គ្រប់ស្ថានភាព')}</option>{(tab === 'restaurants' ? ['active', 'pending', 'suspended'] : ['enabled', 'disabled']).map(value => <option key={value} value={value}>{t(optionLabel(value))}</option>)}</select>
+        <div className={styles.filter}><Select label={t('Filter by status', 'ត្រងតាមស្ថានភាព')} value={status} onChange={setStatus} align="right"
+          options={[{ value: 'all', label: t('All statuses', 'គ្រប់ស្ថានភាព') }, ...(tab === 'restaurants' ? ['active', 'pending', 'suspended'] : ['enabled', 'disabled']).map(value => ({ value, label: t(optionLabel(value)) }))]} /></div>
       </div>
 
       {!shown ? <div className={styles.empty}>

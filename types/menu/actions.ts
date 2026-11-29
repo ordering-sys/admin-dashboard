@@ -6,6 +6,7 @@ import { getTenantActor, tenantData } from '@/lib/tenant'
 import { uploadMenuImage, discardMenuImage } from '@/lib/r2'
 import { getT } from '@/lib/i18n-server'
 import { localizedText } from '@/lib/i18n'
+import { canonicalCategory } from '@/lib/category'
 
 export async function saveMenuItem(id: string | null, form: FormData) {
   const t = await getT()
@@ -20,7 +21,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
 
   const name_en = String(form.get('name_en') ?? '').trim()
   const name_km = String(form.get('name_km') ?? '').trim()
-  const category = String(form.get('category') ?? '').trim()
+  let category = String(form.get('category') ?? '').trim()
   const description = String(form.get('description') ?? '').trim()
   let image_url = String(form.get('image_url') ?? '').trim()
   const rawPrice = String(form.get('price') ?? '').trim()
@@ -39,8 +40,21 @@ export async function saveMenuItem(id: string | null, form: FormData) {
       return { error: t('Image URL must be a valid HTTP or HTTPS URL.', 'URL រូបភាពត្រូវតែជា URL HTTP ឬ HTTPS ត្រឹមត្រូវ។') }
     }
   }
+  // One spelling per category: reuse an existing one that matches ignoring case ("drink" → "Drink").
+  // The item being edited is left out, so it can fix its own category's spelling.
+  const requestedKm = String(form.get('category_km') ?? '').trim()
+  if (requestedKm.length > 100) return { error: t('The Khmer category name is too long (100 characters at most).', 'ឈ្មោះប្រភេទជាភាសាខ្មែរវែងពេក (យ៉ាងច្រើន 100 តួអក្សរ)។') }
+  const [{ data: others, error: categoriesError }, khmerNames] = await Promise.all([db.legacyMenu().limit(1000), db.categoryNames().limit(1000)])
+  if (categoriesError) return { error: t('Could not check menu categories. Please try again.', 'មិនអាចពិនិត្យប្រភេទម៉ឺនុយបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  // Without the category_km column (MENU-CATEGORY-KHMER-SETUP.sql not applied) only English is saved.
+  const khmerReady = !khmerNames.error
+  if (!khmerReady && requestedKm) return { error: t('Khmer category names need a database update. Run database/MENU-CATEGORY-KHMER-SETUP.sql in Supabase, or leave the Khmer category empty.', 'ឈ្មោះប្រភេទជាភាសាខ្មែរត្រូវការការធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យ។ សូមដំណើរការ database/MENU-CATEGORY-KHMER-SETUP.sql នៅក្នុង Supabase ឬទុកប្រភេទជាភាសាខ្មែរឱ្យទទេ។') }
+  const khmerById = new Map((khmerNames.data ?? []).map(row => [row.id, row.category_km as string | null]))
+  const names = canonicalCategory(category, requestedKm, (others ?? []).filter(item => item.id !== id)
+    .map(item => ({ category: String(item.category), category_km: khmerById.get(item.id) ?? null })))
+  category = names.category
   let sugar: ReturnType<typeof parseSugarSettings>
-  try { sugar = parseSugarSettings(form, category) }
+  try { sugar = parseSugarSettings(form) }
   catch (error) { const text = localizedText(error); return { error: text ? t(text) : t('Invalid sugar options.', 'ជម្រើសស្ករមិនត្រឹមត្រូវ។') } }
   const file = form.get('image')
   let uploadedKey: string | undefined
@@ -55,7 +69,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
       return { error: text ? t(text) : t('Could not upload the image. Check the R2 configuration and try again.', 'មិនអាចផ្ទុករូបភាពឡើងបានទេ។ សូមពិនិត្យការកំណត់ R2 ហើយព្យាយាមម្តងទៀត។') }
     }
   }
-  const values = { ...sugar, name_en, name_km, category, description, image_url, price, available: form.get('available') === 'on' }
+  const values = { ...sugar, name_en, name_km, category, ...(khmerReady ? { category_km: names.category_km } : {}), description, image_url, price, available: form.get('available') === 'on' }
   try {
     const query = id ? db.updateMenu(id, values) : db.insertMenu(values)
     let { data, error } = await query.select('id').maybeSingle()
@@ -93,6 +107,11 @@ export async function saveMenuItem(id: string | null, form: FormData) {
         ? t(`Could not save the menu item: ${message}`, `មិនអាចរក្សាទុកមុខម្ហូបបានទេ៖ ${message}`)
         : t('Could not save the menu item. Refresh and try again.', 'មិនអាចរក្សាទុកមុខម្ហូបបានទេ។ សូមផ្ទុកឡើងវិញ ហើយព្យាយាមម្តងទៀត។'),
     }
+  }
+  // Keep one Khmer name per category: give the whole category the name just saved.
+  if (khmerReady) {
+    const { error: renameError } = await db.setCategoryKm(category, names.category_km)
+    if (renameError) console.error('Category Khmer name sync failed:', renameError)
   }
   revalidatePath('/menu')
   return { success: true }

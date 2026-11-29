@@ -18,7 +18,7 @@ const tabSets = {
     { id: 'info', label: { en: 'Info', km: 'ព័ត៌មាន' }, icon: ContactRound },
     { id: 'images', label: { en: 'Images', km: 'រូបភាព' }, icon: ImageIcon },
     { id: 'colors', label: { en: 'Colors', km: 'ពណ៌' }, icon: Palette },
-    { id: 'seasonal', label: { en: 'Seasonal', km: 'តាមរដូវបុណ្យ' }, icon: Sparkles },
+    { id: 'seasonal', label: { en: 'Themes', km: 'រចនាប័ទ្ម' }, icon: Sparkles },
   ],
 } as const satisfies Record<string, readonly Tab[]>
 

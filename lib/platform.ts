@@ -41,6 +41,10 @@ export const platformSections = {
       { name: 'table_limit', label: { en: 'Table allowance (system plans)', km: 'ចំនួនតុអនុញ្ញាត (គម្រោងប្រព័ន្ធ)' }, type: 'number', min: 1, required: true },
       { name: 'features', label: { en: 'Public features (one per line)', km: 'មុខងារសាធារណៈ (មួយក្នុងមួយបន្ទាត់)' }, type: 'textarea' },
       { name: 'status', label: { en: 'Publication (active = public)', km: 'ការផ្សព្វផ្សាយ (សកម្ម = សាធារណៈ)' }, type: 'select', options: ['active', 'archived'] },
+      { name: 'card_style', label: { en: 'Card style on the Plans page', km: 'រចនាប័ទ្មកាតលើទំព័រគម្រោង' }, type: 'select', options: ['standard', 'popular', 'premium'] },
+      // A '#rrggbb' colour (lowercase); checked in savePlatformRecord.
+      { name: 'accent', label: { en: 'Card colour', km: 'ពណ៌កាត' } },
+      { name: 'perks', label: { en: 'What the plan unlocks', km: 'អ្វីដែលគម្រោងបើកឱ្យប្រើ' } },
     ],
   },
   subscriptions: {

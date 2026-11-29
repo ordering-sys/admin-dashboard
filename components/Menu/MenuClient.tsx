@@ -7,11 +7,12 @@ import type { MenuItem } from '@/lib/types'
 import { saveMenuItem, deleteMenuItem, setMenuAvailability } from '@/types/menu/actions'
 import { notify } from '@/components/Toast'
 import MenuItemModal from './MenuItemModal'
+import { categoryLabel, categoryList } from '@/lib/category'
 import { AvailabilityFilter } from './AvailabilityFilter'
 import { useI18n } from '@/components/LanguageProvider'
 
 
-export default function MenuClient({ items, restaurantName, sugarSetupNeeded = false }: { items: MenuItem[]; restaurantName: string; sugarSetupNeeded?: boolean }) {
+export default function MenuClient({ items, restaurantName, sugarSetupNeeded = false, categoryKhmerReady = true }: { items: MenuItem[]; restaurantName: string; sugarSetupNeeded?: boolean; categoryKhmerReady?: boolean }) {
   const router = useRouter()
   const { lang, t } = useI18n()
   const displayName = (item: MenuItem) => (lang === 'km' && item.name_km) ? item.name_km : item.name_en
@@ -23,8 +24,9 @@ export default function MenuClient({ items, restaurantName, sugarSetupNeeded = f
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [, setMessage] = useState('')
-  const usedCategories = [...new Set(items.map(item => item.category))]
-  const categories = [...new Set(['Coffee', ...usedCategories])].sort()
+  const usedCategories = categoryList(items)
+  // Coffee is suggested even before the shop has one.
+  const categories = usedCategories.some(entry => entry.category === 'Coffee') ? usedCategories : [...usedCategories, { category: 'Coffee', category_km: 'កាហ្វេ' }]
   const visible = items.filter(item =>
     `${item.name_en} ${item.name_km}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!category || item.category === category) &&
@@ -69,7 +71,7 @@ export default function MenuClient({ items, restaurantName, sugarSetupNeeded = f
       <button disabled={busy} onClick={() => openEditor(null)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-(--primary) px-5 py-3 text-sm font-semibold text-(--text-invert) transition-opacity hover:opacity-90"><Plus size={18} aria-hidden="true" />{t('Add menu item', 'បន្ថែមមុខម្ហូប')}</button>
     </header>
     {sugarSetupNeeded && <p role="status" className="rounded-xl border border-(--bg-border) bg-(--bg-elevated) p-4 text-sm leading-relaxed text-(--text-secondary)">{t('Menu items are loaded, but sugar choices are unavailable until the database migration is applied. Run', 'មុខម្ហូបត្រូវបានផ្ទុករួច ប៉ុន្តែជម្រើសកម្រិតស្ករមិនទាន់អាចប្រើបាន រហូតដល់មានការអនុវត្តការផ្លាស់ប្តូរមូលដ្ឋានទិន្នន័យ។ សូមដំណើរការ')} <code className="font-semibold text-(--text-primary)">SUGAR-LEVEL-SETUP.sql</code> {t('in the shared Supabase SQL Editor.', 'នៅក្នុង Supabase SQL Editor ដែលប្រើរួមគ្នា។')}</p>}
-    {editing !== undefined && <MenuItemModal key={editing?.id ?? 'new'} item={editing} categories={categories} busy={busy} error={error} onSubmit={submit} onClose={() => { if (!busy) { setEditing(undefined); setError('') } }} />}
+    {editing !== undefined && <MenuItemModal key={editing?.id ?? 'new'} item={editing} categories={categories} categoryKhmerReady={categoryKhmerReady} busy={busy} error={error} onSubmit={submit} onClose={() => { if (!busy) { setEditing(undefined); setError('') } }} />}
     <section aria-labelledby="menu-list-heading" className="overflow-hidden rounded-2xl border border-(--bg-border) bg-(--bg-card)">
       <div className="grid gap-3 border-b border-(--bg-border) p-4 sm:grid-cols-[minmax(0,1fr)_minmax(150px,200px)] sm:p-5">
         <label className="relative block"><span className="sr-only">{t('Search menu', 'ស្វែងរកម៉ឺនុយ')}</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-(--text-secondary)" aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Search menu items', 'ស្វែងរកមុខម្ហូប')} className="w-full pl-11!" /></label>
@@ -77,7 +79,7 @@ export default function MenuClient({ items, restaurantName, sugarSetupNeeded = f
       </div>
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Filter by category', 'ត្រងតាមប្រភេទ')}>
-          {[{ value: '', label: t('All items', 'ទាំងអស់') }, ...usedCategories.sort().map(value => ({ value, label: value }))].map(option => <button type="button" key={option.value} aria-pressed={category === option.value} onClick={() => setCategory(option.value)} className={`rounded-lg px-4 py-2 text-xs font-medium transition-colors ${category === option.value ? 'bg-(--primary) text-(--text-invert)' : 'bg-(--bg-elevated) text-(--text-secondary) hover:text-(--text-primary)'}`}>{option.label}</button>)}
+          {[{ value: '', label: t('All items', 'ទាំងអស់') }, ...usedCategories.map(entry => ({ value: entry.category, label: categoryLabel(entry, lang) }))].map(option => <button type="button" key={option.value} aria-pressed={category === option.value} onClick={() => setCategory(option.value)} className={`rounded-lg px-4 py-2 text-xs font-medium transition-colors ${category === option.value ? 'bg-(--primary) text-(--text-invert)' : 'bg-(--bg-elevated) text-(--text-secondary) hover:text-(--text-primary)'}`}>{option.label}</button>)}
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><h2 id="menu-list-heading" className="text-sm font-semibold">{t('Your menu', 'ម៉ឺនុយរបស់អ្នក')} <span className="ml-1 font-normal text-(--text-secondary)">({visible.length})</span></h2><div className="flex items-center gap-2">{filtered && <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1.5 text-xs font-medium text-(--primary)"><RotateCcw size={14} aria-hidden="true" />{t('Clear filters', 'សម្អាតតម្រង')}</button>}<div role="group" aria-label={t('Menu layout', 'ប្លង់ម៉ឺនុយ')} className="flex rounded-lg border border-(--bg-border) bg-(--bg-elevated) p-1">{([{ value: 'grid', label: t('Grid view', 'បង្ហាញជាក្រឡា'), icon: LayoutGrid }, { value: 'list', label: t('List view', 'បង្ហាញជាបញ្ជី'), icon: List }] as const).map(({ value, label, icon: Icon }) => <button type="button" key={value} aria-label={label} title={label} aria-pressed={view === value} onClick={() => setView(value)} className={`grid h-10 w-10 min-h-10! min-w-10! place-items-center rounded-md transition-colors ${view === value ? 'bg-(--bg-card) text-(--primary) shadow-sm' : 'text-(--text-secondary) hover:text-(--text-primary)'}`}><Icon size={17} aria-hidden="true" /></button>)}</div></div></div>
         {visible.length ? <ul aria-label={t('Menu items', 'មុខម្ហូប')} className={`mt-4 grid gap-3 ${view === 'grid' ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-5' : 'grid-cols-1'}`}>

@@ -6,8 +6,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePlatformOwner, isPlatformSection, platformSections, platformToday, usableSubscriptionStatuses, type Field } from '@/lib/platform'
 import type { FormState } from '@/lib/platform-schema'
 import { getT } from '@/lib/i18n-server'
+import { isPerk } from '@/lib/perks'
+import { isFeatureStatus } from '@/lib/feature-status-shared'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PLAN_STYLE_DEFAULTS: Record<string, string> = { card_style: 'standard', accent: '#d98a2b', perks: '' }
 
 export async function activateWorkspace(id: string): Promise<FormState> {
   await requirePlatformOwner()
@@ -48,7 +51,8 @@ export async function savePlatformRecord(section: string, id: string | null, _st
   const data: Record<string, string | number> = {}
   for (const field of config.fields as Field[]) {
     const label = { en: field.label.en.toLowerCase(), km: field.label.km }
-    const raw = form.get(field.name)
+    // Plan card style is optional in a submission; older forms post without it.
+    const raw = form.get(field.name) ?? (section === 'plans' ? PLAN_STYLE_DEFAULTS[field.name] ?? null : null)
     if (typeof raw !== 'string') return { error: t(`Enter ${label.en}.`, `សូមបញ្ចូល${label.km}។`) }
     const value = raw.trim()
     if ((field.required && !value) || value.length > (field.type === 'textarea' ? 4000 : 200)) return { error: t(`Check ${label.en}.`, `សូមពិនិត្យ${label.km}។`) }
@@ -70,9 +74,27 @@ export async function savePlatformRecord(section: string, id: string | null, _st
     if (planError || !plan) return { error: t('Could not verify the plan. Apply the plan pricing database update and try again.', 'មិនអាចផ្ទៀងផ្ទាត់គម្រោងបានទេ។ សូមអនុវត្តការធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យតម្លៃគម្រោង ហើយព្យាយាមម្តងទៀត។') }
     if (plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: t('This subscription form is for monthly system plans. Invoice optional add-on services separately.', 'ទម្រង់ការជាវនេះសម្រាប់គម្រោងប្រព័ន្ធប្រចាំខែ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។') }
   }
+  if (section === 'plans') {
+    // Before PLAN-STYLE-SETUP.sql the columns don't exist; save everything else and skip the style.
+    const { error: styleColumns } = await db.from('platform_plans').select('card_style, accent').limit(1)
+    if (styleColumns) { delete data.card_style; delete data.accent }
+    else {
+      data.accent = String(data.accent ?? '').toLowerCase()
+      if (!/^#[0-9a-f]{6}$/.test(data.accent)) return { error: t('Choose a valid card colour.', 'សូមជ្រើសរើសពណ៌កាតត្រឹមត្រូវ។') }
+    }
+    // Plan permissions: only known perk names, sorted and de-duplicated.
+    const perks = String(data.perks ?? '').split(',').map(perk => perk.trim()).filter(Boolean)
+    if (perks.some(perk => !isPerk(perk))) return { error: t('Choose valid plan permissions.', 'សូមជ្រើសរើសសិទ្ធិគម្រោងត្រឹមត្រូវ។') }
+    data.perks = [...new Set(perks)].sort().join(',')
+    // Before PLAN-PERKS-SETUP.sql the column doesn't exist; save the plan without permissions.
+    const { error: perkColumn } = await db.from('platform_plans').select('perks').limit(1)
+    if (perkColumn) delete data.perks
+  }
   const { error } = section === 'plans'
     ? await db.rpc('platform_save_priced_plan', { p_id: id, p_data: data, p_actor: actor.id })
     : await db.rpc('platform_write', { p_entity: section, p_id: id, p_data: data, p_actor: actor.id })
+  // Hex card colours need PLAN-ACCENT-HEX-SETUP.sql; before it the database only accepts colour names.
+  if (error && section === 'plans' && /accent|colour/i.test(error.message ?? '')) return { error: t('Could not save the card colour. Apply database/PLAN-ACCENT-HEX-SETUP.sql in Supabase, then try again.', 'មិនអាចរក្សាទុកពណ៌កាតបានទេ។ សូមអនុវត្ត database/PLAN-ACCENT-HEX-SETUP.sql នៅក្នុង Supabase រួចព្យាយាមម្តងទៀត។') }
   if (error && section === 'plans') return { error: t('Could not save the offer. Apply database/PLAN-PRICING-SETUP.sql in Supabase. If this plan is already assigned, create a new offer to change its payment frequency or type.', 'មិនអាចរក្សាទុកការផ្តល់ជូនបានទេ។ សូមអនុវត្ត database/PLAN-PRICING-SETUP.sql នៅក្នុង Supabase។ ប្រសិនបើគម្រោងនេះត្រូវបានប្រើរួច សូមបង្កើតការផ្តល់ជូនថ្មី ដើម្បីប្តូរភាពញឹកញាប់ ឬប្រភេទ។') }
   if (error) return { error: t('Could not save. Check database setup, linked records, and duplicate subscriptions.', 'មិនអាចរក្សាទុកបានទេ។ សូមពិនិត្យការរៀបចំមូលដ្ឋានទិន្នន័យ កំណត់ត្រាដែលភ្ជាប់ និងការជាវស្ទួន។') }
   revalidatePath('/platform', 'layout')
@@ -121,4 +143,20 @@ export async function setClientAdminAccess(id: string, active: boolean, _state: 
   if (error) return { error: t('Could not change account access.', 'មិនអាចផ្លាស់ប្តូរសិទ្ធិគណនីបានទេ។') }
   revalidatePath('/platform', 'layout')
   return { success: t('Account access updated.', 'បានធ្វើបច្ចុប្បន្នភាពសិទ្ធិគណនី។') }
+}
+
+/** Platform-wide status of a guest website feature (custom colours, a theme), from /platform/themes. */
+export async function setFeatureStatus(key: string, status: string): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  if (!isPerk(key) || !isFeatureStatus(status)) return { error: t('Choose a valid feature and status.', 'សូមជ្រើសរើសមុខងារ និងស្ថានភាពត្រឹមត្រូវ។') }
+  const { error } = await createAdminClient().rpc('platform_set_feature_status', { p_key: key, p_status: status, p_actor: actor.id })
+  if (error) {
+    console.error('Feature status save failed:', error)
+    if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') return { error: t('Feature status is not set up yet. Apply database/FEATURE-STATUS-SETUP.sql in Supabase.', 'ស្ថានភាពមុខងារមិនទាន់បានរៀបចំទេ។ សូមអនុវត្ត database/FEATURE-STATUS-SETUP.sql នៅក្នុង Supabase។') }
+    return { error: t('Could not save the status. Please try again.', 'មិនអាចរក្សាទុកស្ថានភាពបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  }
+  revalidatePath('/platform', 'layout')
+  revalidatePath('/website')
+  return { success: t('Status saved.', 'បានរក្សាទុកស្ថានភាព។') }
 }

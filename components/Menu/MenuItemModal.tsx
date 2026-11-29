@@ -5,6 +5,7 @@ import { Pencil, X, ImageIcon, AlertCircle, LoaderCircle, Save } from 'lucide-re
 import type { MenuItem } from '@/lib/types'
 import ImageField from './ImageField'
 import SugarSettings from './SugarSettings'
+import { categoryKey } from '@/lib/category'
 import { useI18n } from '@/components/LanguageProvider'
 
 const fieldClass = 'w-full rounded-lg border-[1px] border-(--bg-border) bg-(--bg-surface) px-4 py-2.5 text-(--text-primary) transition-[border-color,box-shadow] duration-150 focus:border-(--primary)! focus:outline-none! focus:ring-2 focus:ring-[color-mix(in_srgb,var(--primary)_18%,transparent)]'
@@ -12,16 +13,26 @@ const inputClass = `${fieldClass} h-12`
 
 type MenuItemModalProps = {
   item: MenuItem | null
-  categories: string[]
+  categories: { category: string; category_km: string | null }[]
+  /** False until MENU-CATEGORY-KHMER-SETUP.sql adds the Khmer category column. */
+  categoryKhmerReady: boolean
   busy: boolean
   error: string
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onClose: () => void
 }
 
-export default function MenuItemModal({ item, categories, busy, error, onSubmit, onClose }: MenuItemModalProps) {
+export default function MenuItemModal({ item, categories, categoryKhmerReady, busy, error, onSubmit, onClose }: MenuItemModalProps) {
   const { t } = useI18n()
   const [category, setCategory] = useState(item?.category ?? '')
+  const [categoryKm, setCategoryKm] = useState(item?.category_km ?? '')
+  // Picking an existing English category fills in its Khmer name (unless the owner typed one).
+  function chooseCategory(value: string) {
+    const previous = categories.find(entry => categoryKey(entry.category) === categoryKey(category))
+    const match = categories.find(entry => categoryKey(entry.category) === categoryKey(value))
+    setCategory(value)
+    if (match?.category_km && (!categoryKm || categoryKm === previous?.category_km)) setCategoryKm(match.category_km)
+  }
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -48,10 +59,13 @@ export default function MenuItemModal({ item, categories, busy, error, onSubmit,
           <legend className="sr-only">{t('Menu item details', 'ព័ត៌មានមុខម្ហូប')}</legend>
           <label className="flex flex-col gap-2!">{t('English name', 'ឈ្មោះជាភាសាអង់គ្លេស')}<input name="name_en" lang="en" autoFocus required maxLength={200} placeholder={t('e.g. Iced latte', 'ឧ. Iced latte')} defaultValue={item?.name_en ?? ''} className={inputClass} /></label>
           <label className="flex flex-col gap-2!">{t('Khmer name', 'ឈ្មោះជាភាសាខ្មែរ')}<input name="name_km" lang="km" required maxLength={200} placeholder="ឈ្មោះមុខម្ហូប" defaultValue={item?.name_km ?? ''} className={inputClass} /></label>
+          <label className="flex flex-col gap-2! sm:col-span-2 sm:max-w-[calc(50%-10px)]">{t('Price (USD)', 'តម្លៃ (USD)')}<input name="price" type="number" required min="0" max="999999.99" step="0.01" placeholder="0.00" defaultValue={item?.price ?? ''} className={inputClass} /></label>
           <div className="grid items-start gap-x-5 gap-y-2 sm:col-span-2 sm:grid-cols-2">
-            <label className="flex flex-col gap-2!">{t('Price (USD)', 'តម្លៃ (USD)')}<input name="price" type="number" required min="0" max="999999.99" step="0.01" placeholder="0.00" defaultValue={item?.price ?? ''} className={inputClass} /></label>
-            <label className="flex flex-col gap-2! max-sm:mt-3">{t('Category', 'ប្រភេទ')}<input name="category" list="menu-categories" required maxLength={100} placeholder={t('e.g. Coffee, Tea, Desserts', 'ឧ. កាហ្វេ តែ បង្អែម')} value={category} onChange={event => setCategory(event.target.value)} className={inputClass} aria-describedby="menu-category-hint" /><datalist id="menu-categories">{categories.map(value => <option key={value} value={value} />)}</datalist></label>
-            <p id="menu-category-hint" className="text-[11px] leading-relaxed text-(--text-secondary) sm:col-start-2">{t('Choose a category or enter a new one.', 'ជ្រើសរើសប្រភេទ ឬបញ្ចូលប្រភេទថ្មី។')}</p>
+            <label className="flex flex-col gap-2!">{t('Category (English)', 'ប្រភេទ (អង់គ្លេស)')}<input name="category" lang="en" list="menu-categories" required maxLength={100} placeholder={t('e.g. Coffee, Drink, Dessert', 'ឧ. Coffee, Drink, Dessert')} value={category} onChange={event => chooseCategory(event.target.value)} className={inputClass} aria-describedby="menu-category-hint" /><datalist id="menu-categories">{categories.map(entry => <option key={entry.category} value={entry.category}>{entry.category_km ?? ''}</option>)}</datalist></label>
+            <label className="flex flex-col gap-2! max-sm:mt-3">{t('Category (Khmer)', 'ប្រភេទ (ខ្មែរ)')}<input name="category_km" lang="km" maxLength={100} placeholder={t('e.g. កាហ្វេ — optional', 'ឧ. កាហ្វេ — ស្រេចចិត្ត')} value={categoryKm} onChange={event => setCategoryKm(event.target.value)} disabled={!categoryKhmerReady} className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-50`} aria-describedby="menu-category-hint" /></label>
+            <p id="menu-category-hint" className="text-[11px] leading-relaxed text-(--text-secondary) sm:col-span-2">{categoryKhmerReady
+              ? t('Choose an existing category or enter a new one. Guests see the Khmer name when they read in Khmer; it applies to every item in this category.', 'ជ្រើសរើសប្រភេទដែលមានស្រាប់ ឬបញ្ចូលប្រភេទថ្មី។ ភ្ញៀវឃើញឈ្មោះខ្មែរពេលអានជាភាសាខ្មែរ ហើយវាអនុវត្តចំពោះមុខម្ហូបទាំងអស់ក្នុងប្រភេទនេះ។')
+              : t('Choose an existing category or enter a new one. Khmer category names are available after the database update (MENU-CATEGORY-KHMER-SETUP.sql).', 'ជ្រើសរើសប្រភេទដែលមានស្រាប់ ឬបញ្ចូលប្រភេទថ្មី។ ឈ្មោះប្រភេទជាភាសាខ្មែរអាចប្រើបានបន្ទាប់ពីធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យ (MENU-CATEGORY-KHMER-SETUP.sql)។')}</p>
           </div>
           <SugarSettings item={item} category={category} />
           <label className="flex flex-col gap-2! sm:col-span-2">{t('Description', 'ការពិពណ៌នា')} <span className="text-[10px] font-normal text-(--text-secondary)">{t('Optional · help guests choose their favorite', 'ស្រេចចិត្ត · ជួយភ្ញៀវជ្រើសរើសមុខដែលចូលចិត្ត')}</span><textarea name="description" rows={3} maxLength={2000} placeholder={t('Ingredients, flavors or what makes it special…', 'គ្រឿងផ្សំ រសជាតិ ឬអ្វីដែលធ្វើឱ្យវាពិសេស…')} defaultValue={item?.description ?? ''} className={`${fieldClass} min-h-28 resize-y`} /></label>

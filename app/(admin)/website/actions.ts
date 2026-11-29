@@ -8,6 +8,10 @@ import { SHOP_IMAGE_SLOTS, isShopImageSlot, ownedShopImageKey } from '@/lib/shop
 import type { ProfileState } from '../profile/actions'
 import { getT } from '@/lib/i18n-server'
 import { localizedText, type Bilingual } from '@/lib/i18n'
+import { SEASONAL_TEMPLATE_KEYS } from '@/lib/seasonal-templates'
+import { getPlanPerks } from '@/lib/plan-perks'
+import { getFeatureStatuses } from '@/lib/feature-status'
+import { PERK_CUSTOM_COLORS, templatePerk } from '@/lib/perks'
 
 export async function updatePublicShopInfo(_state: ProfileState, formData: FormData): Promise<ProfileState> {
   const t = await getT()
@@ -59,6 +63,9 @@ export async function updatePublicAppearance(_state: ProfileState, formData: For
   const glass = formData.get('public_glass_color')
   if (typeof accent !== 'string' || typeof glass !== 'string') return { message: t('Choose valid colors.', 'សូមជ្រើសរើសពណ៌ត្រឹមត្រូវ។'), success: false }
   const valid = (value: string) => value === '' || /^#[0-9a-fA-F]{6}$/.test(value)
+  const perks = await getPlanPerks(actor.restaurantId)
+  if ((accent || glass) && (await getFeatureStatuses()).get(PERK_CUSTOM_COLORS) !== 'available') return { message: t('Custom colours are not available right now.', 'ពណ៌ផ្ទាល់ខ្លួនមិនអាចប្រើបានឥឡូវនេះទេ។'), success: false }
+  if (!perks.customColors && (accent || glass)) return { message: t('Custom colours are not included in your plan. Contact us to upgrade.', 'ពណ៌ផ្ទាល់ខ្លួនមិនរួមបញ្ចូលក្នុងគម្រោងរបស់អ្នកទេ។ សូមទាក់ទងយើងដើម្បីដំឡើងគម្រោង។'), success: false }
   if (!valid(accent) || !valid(glass)) return { message: t('Choose valid six-digit hex colors.', 'សូមជ្រើសរើសពណ៌ hex ប្រាំមួយខ្ទង់ត្រឹមត្រូវ។'), success: false }
   const { data, error } = await createAdminClient().from('platform_restaurants')
     .update({ public_accent_color: accent || null, public_glass_color: glass || null })
@@ -76,9 +83,11 @@ export async function updateSeasonalTemplate(_state: ProfileState, formData: For
   const mode = formData.get('template_mode')
   const startsAt = formData.get('starts_at')
   const endsAt = formData.get('ends_at')
-  const allowed = ['christmas', 'khmer_new_year', 'chinese_new_year', 'new_year', 'water_festival']
+  const allowed = SEASONAL_TEMPLATE_KEYS
   if (typeof key !== 'string' || (key !== '' && !allowed.includes(key)) || (mode !== 'manual' && mode !== 'scheduled')) return { message: t('Choose a valid template.', 'សូមជ្រើសរើសគំរូត្រឹមត្រូវ។'), success: false }
   if (typeof startsAt !== 'string' || typeof endsAt !== 'string') return { message: t('Choose valid schedule dates.', 'សូមជ្រើសរើសកាលបរិច្ឆេទកាលវិភាគត្រឹមត្រូវ។'), success: false }
+  if (key && (await getFeatureStatuses()).get(templatePerk(key)) !== 'available') return { message: t('This theme is not available right now.', 'រចនាប័ទ្មនេះមិនអាចប្រើបានឥឡូវនេះទេ។'), success: false }
+  if (key && !(await getPlanPerks(actor.restaurantId)).templates.includes(key)) return { message: t('This theme is not included in your plan. Contact us to upgrade.', 'រចនាប័ទ្មនេះមិនរួមបញ្ចូលក្នុងគម្រោងរបស់អ្នកទេ។ សូមទាក់ទងយើងដើម្បីដំឡើងគម្រោង។'), success: false }
   let start: string | null = null
   let end: string | null = null
   if (key && mode === 'scheduled') {
@@ -95,7 +104,7 @@ export async function updateSeasonalTemplate(_state: ProfileState, formData: For
     .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
   if (error || !data) return { message: t('Could not save template. Apply SEASONAL-TEMPLATE-SETUP.sql and try again.', 'មិនអាចរក្សាទុកគំរូបានទេ។ សូមអនុវត្ត SEASONAL-TEMPLATE-SETUP.sql ហើយព្យាយាមម្តងទៀត។'), success: false }
   revalidatePath('/website')
-  return { message: key ? t('Seasonal template saved.', 'បានរក្សាទុកគំរូតាមរដូវបុណ្យ។') : t('Normal website appearance restored.', 'បានស្តាររូបរាងគេហទំព័រធម្មតាវិញ។'), success: true }
+  return { message: key ? t('Theme saved.', 'បានរក្សាទុករចនាប័ទ្ម។') : t('Normal website appearance restored.', 'បានស្តាររូបរាងគេហទំព័រធម្មតាវិញ។'), success: true }
 }
 
 const shopImageNames: Record<'hero' | 'hero_second' | 'story', Bilingual> = {

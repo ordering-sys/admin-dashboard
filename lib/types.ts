@@ -8,6 +8,8 @@ export interface MenuItem {
   image_url?: string
   sugar_levels?: number[]
   default_sugar_level?: number | null
+  /** Khmer category name; English `category` is shown when empty. */
+  category_km?: string | null
   available: boolean
 }
 

@@ -35,7 +35,7 @@
 .search > svg { position: absolute; left: 13px; pointer-events: none; color: var(--text-secondary); }
 .page .search input { width: 100%; min-width: 0; padding-left: 40px; padding-right: 38px; font-size: 12px; background: var(--bg-surface); }
 .search button { position: absolute; right: 5px; display: grid; place-items: center; width: 32px; height: 34px; color: var(--text-secondary); cursor: pointer; }
-.page .toolbar select { min-height: 42px; font-size: 12px; background: var(--bg-surface); min-width: 145px; }
+.filter { min-width: 160px; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 40px 24px 48px; }
 .emptyIcon { display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--bg-border); border-radius: 22px; color: var(--primary); background: var(--primary-glow); box-shadow: 0 0 0 8px var(--bg-surface); margin: 6px 0 28px; }
 .empty h3 { font-size: 20px; font-weight: 600; letter-spacing: -.025em; margin: 0; }
@@ -113,7 +113,7 @@
   .tabs button { font-size: 11px; }
   .toolbar { padding: 16px 18px; gap: 10px; flex-wrap: wrap; }
   .search { flex-basis: 100%; max-width: none; }
-  .page .toolbar select { width: 100%; }
+  .filter { width: 100%; }
   .empty { padding: 28px 20px 32px; }
   .empty h3 { font-size: 18px; }
   .steps { gap: 8px; flex-wrap: wrap; margin-top: 26px; }

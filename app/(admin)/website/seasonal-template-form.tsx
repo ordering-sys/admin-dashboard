@@ -1,20 +1,16 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Maximize2, Monitor, RotateCcw, Save, Smartphone, X } from 'lucide-react'
+import { Construction, Lock, Maximize2, Monitor, RotateCcw, Save, Smartphone, Wrench, X } from 'lucide-react'
 import { notify } from '@/components/Toast'
 import { updateSeasonalTemplate } from './actions'
 import { SeasonalSchedulePicker, cambodiaNow, cambodiaToIso, isoToCambodia } from './seasonal-date-time-field'
 import { useI18n } from '@/components/LanguageProvider'
+import { SEASONAL_TEMPLATES } from '@/lib/seasonal-templates'
+import { SHOP_STATUS_BADGE, type FeatureStatus } from '@/lib/feature-status-shared'
 
 type Setting = { public_template_key: string | null; public_template_starts_at: string | null; public_template_ends_at: string | null }
-const templates = [
-  { key: 'christmas', label: { en: 'Christmas', km: 'បុណ្យណូអែល' }, detail: { en: 'Gentle snowfall, pine and berry baubles', km: 'ព្រិលធ្លាក់ស្រាលៗ ស្រល់ និងគ្រឿងតុបតែងផ្លែបឺរី' }, accent: '#d7474e', secondary: '#316c59' },
-  { key: 'khmer_new_year', label: { en: 'Khmer New Year', km: 'បុណ្យចូលឆ្នាំខ្មែរ' }, detail: { en: 'Angkor sunrise, rumduol, krama and the chhoung game', km: 'ថ្ងៃរះអង្គរ ផ្ការំដួល ក្រមា និងល្បែងបោះឈូង' }, accent: '#e8ad37', secondary: '#4e9b79' },
-  { key: 'chinese_new_year', label: { en: 'Chinese New Year', km: 'បុណ្យចូលឆ្នាំចិន' }, detail: { en: 'Red lanterns, plum blossom and the lion dance', km: 'គោមក្រហម ផ្កាផ្លែព្រូន និងរបាំតោ' }, accent: '#d83c37', secondary: '#a9822e' },
-  { key: 'new_year', label: { en: 'New Year', km: 'ឆ្នាំថ្មីសកល' }, detail: { en: 'Midnight gala, gold deco and fireworks', km: 'ពិធីពាក់កណ្តាលអធ្រាត្រ គ្រឿងតុបតែងមាស និងកាំជ្រួច' }, accent: '#7d73d8', secondary: '#427ca8' },
-  { key: 'water_festival', label: { en: 'Khmer Water Festival', km: 'ព្រះរាជពិធីបុណ្យអុំទូក' }, detail: { en: 'Dragon boats, floating lights and the full moon', km: 'ទូកង ប្រទីបអណ្តែតទឹក និងព្រះចន្ទពេញវង់' }, accent: '#319ec4', secondary: '#386baa' },
-] as const
+const templates = SEASONAL_TEMPLATES
 
 function LanternArtwork() {
   return <svg viewBox="0 0 64 80" fill="none" className="size-7" aria-hidden="true"><path d="M23 9h18M32 3v6M20 15C9 24 9 52 20 61h24c11-9 11-37 0-46H20Z" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /><path d="M20 15h24M20 61h24M32 15v46M15 38h34M25 66h14M32 66v10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M20 15C9 24 9 52 20 61h24c11-9 11-37 0-46H20Z" fill="currentColor" fillOpacity=".12" /></svg>
@@ -116,6 +112,22 @@ function WaterFestivalMoonArtwork() {
   </svg>
 }
 
+/* Pchum Ben artwork ("Lotus & Candlelight") — matching owner-website/components/site/pchum-ben (no icon library). */
+function PchumBenTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M24 38C18 32 18 18 24 10C30 18 30 32 24 38Z" fill="currentColor" fillOpacity=".3" />
+    <path d="M24 38C16 36 10 28 10 20C17 22 22 28 24 38ZM24 38C32 36 38 28 38 20C31 22 26 28 24 38Z" />
+    <path d="M8 42H40" strokeOpacity=".7" />
+  </svg>
+}
+
+function PchumBenPagodaArtwork() {
+  return <svg viewBox="0 0 112 112" fill="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <circle cx="56" cy="70" r="30" fillOpacity=".3" />
+    <path d="M8 104V98H104V104ZM14 98V93H98V98ZM26 93V74H86V93ZM18 76Q36 72 44 60H68Q76 72 94 76ZM32 62Q44 58 49 48H63Q68 58 80 62ZM44 50Q51 46 53 38H59Q61 46 68 50ZM54.5 39L56 22L57.5 39Z" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
@@ -131,6 +143,9 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
   } else if (kind === 'new_year') {
     tileIcon = <NewYearTileArtwork />
     watermarkIcon = <NewYearFanArtwork />
+  } else if (kind === 'pchum_ben') {
+    tileIcon = <PchumBenTileArtwork />
+    watermarkIcon = <PchumBenPagodaArtwork />
   } else {
     tileIcon = <WaterFestivalTileArtwork />
     watermarkIcon = <WaterFestivalMoonArtwork />
@@ -141,7 +156,14 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
   </>
 }
 
-export function SeasonalTemplateForm({ setting, previewBase }: { setting: Setting; previewBase: string | null }) {
+export function SeasonalTemplateForm({ setting, previewBase, allowedTemplates, planName, templateStatus }: { setting: Setting; previewBase: string | null; allowedTemplates: readonly string[]; planName: string | null; templateStatus: Record<string, FeatureStatus> }) {
+  // Templates outside the shop's plan stay visible but locked (the server rejects them too).
+  // A theme is usable only if the platform has it available (Themes & features) AND the plan includes it.
+  // Hidden themes are not shown; maintenance / coming soon / not in plan are shown locked. The server checks both.
+  const statusOf = (key: string): FeatureStatus => templateStatus[key] ?? 'available'
+  const shown = templates.filter(template => statusOf(template.key) !== 'hidden')
+  const planAllowed = new Set(allowedTemplates)
+  const allowed = new Set<string>(shown.filter(template => planAllowed.has(template.key) && statusOf(template.key) === 'available').map(template => template.key))
   const { t } = useI18n()
   const [selected, setSelected] = useState(setting.public_template_key ?? '')
   const [scheduled, setScheduled] = useState(Boolean(setting.public_template_starts_at && setting.public_template_ends_at))
@@ -198,14 +220,16 @@ export function SeasonalTemplateForm({ setting, previewBase }: { setting: Settin
       <input type="hidden" name="ends_at" value={scheduled ? endIso : ''} />
       <div>
         <p className="mb-3 text-sm font-semibold">{t('Choose a design', 'ជ្រើសរើសរចនា')}</p>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6" role="group" aria-label={t('Seasonal templates', 'គំរូតាមរដូវបុណ្យ')}>
-          {templates.map((template, index) => <button key={template.key} type="button" aria-pressed={selected === template.key} onClick={() => setSelected(template.key)} className={`group relative min-h-40 cursor-pointer overflow-hidden rounded-2xl border p-5 text-left shadow-sm transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary) motion-reduce:transition-none motion-reduce:hover:transform-none ${index < 3 ? 'xl:col-span-2' : 'xl:col-span-3'} ${index === 4 ? 'sm:col-span-2 xl:col-span-3' : ''} `} style={{ borderColor: selected === template.key ? template.accent : `${template.accent}55`, background: `linear-gradient(125deg, var(--bg-card) 58%, ${template.secondary}12)`, boxShadow: selected === template.key ? `0 0 0 2px ${template.accent}, 0 10px 24px -12px ${template.accent}88` : undefined }}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6" role="group" aria-label={t('Themes', 'រចនាប័ទ្ម')}>
+          {shown.map((template, index) => <button key={template.key} type="button" aria-pressed={selected === template.key} disabled={!allowed.has(template.key)} aria-describedby={allowed.has(template.key) ? undefined : 'seasonal-locked-note'} onClick={() => { if (allowed.has(template.key)) setSelected(template.key) }} className={`group relative min-h-40 cursor-pointer overflow-hidden rounded-2xl border p-5 text-left shadow-sm transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary) motion-reduce:transition-none motion-reduce:hover:transform-none ${index < 3 ? 'xl:col-span-2' : 'xl:col-span-3'} ${index === 4 ? 'sm:col-span-2 xl:col-span-3' : ''} `} style={{ borderColor: selected === template.key ? template.accent : `${template.accent}55`, background: `linear-gradient(125deg, var(--bg-card) 58%, ${template.secondary}12)`, boxShadow: selected === template.key ? `0 0 0 2px ${template.accent}, 0 10px 24px -12px ${template.accent}88` : undefined }}>
             <FestivalArtwork kind={template.key} accent={template.accent} secondary={template.secondary} />
+            {!allowed.has(template.key) && <span className="absolute inset-0 z-20 flex items-end justify-start bg-(--bg-base)/55 p-4 backdrop-blur-[1px]"><span className="inline-flex items-center gap-1.5 rounded-full bg-(--bg-card) px-3 py-1.5 text-xs font-semibold text-(--text-primary) shadow"><Lock size={13} aria-hidden="true" />{statusOf(template.key) === 'maintenance' ? <><Wrench size={13} aria-hidden="true" />{t(SHOP_STATUS_BADGE.maintenance)}</> : statusOf(template.key) === 'development' ? <><Construction size={13} aria-hidden="true" />{t(SHOP_STATUS_BADGE.development)}</> : t('Upgrade to unlock', 'ដំឡើងគម្រោងដើម្បីបើក')}</span></span>}
             <span className="absolute right-5 top-5 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-(--text-secondary)">{selected === template.key && <span aria-hidden="true" className="relative grid size-4 place-items-center rounded-full" style={{ background: template.accent }}><span className="mb-0.5 block h-2 w-1 rotate-45 border-b-2 border-r-2 border-white" /></span>}{selected === template.key ? t('Selected', 'បានជ្រើស') : t('Theme', 'រចនាប័ទ្ម')}</span>
             <span className="relative z-10 mt-4 block max-w-[82%] text-sm font-semibold text-(--text-primary)">{t(template.label)}</span><span className="relative z-10 mt-1 block max-w-[82%] text-xs leading-5 text-(--text-secondary)">{t(template.detail)}</span>
           </button>)}
         </div>
         <p className="mt-3 text-xs text-(--text-secondary)">{t('Design colors, icons, and animations are locked so each template stays consistent.', 'ពណ៌ រូបតំណាង និងចលនានៃរចនាត្រូវបានចាក់សោ ដើម្បីឱ្យគំរូនីមួយៗនៅដដែល។')}</p>
+        {shown.some(template => !planAllowed.has(template.key) && statusOf(template.key) === 'available') && <p id="seasonal-locked-note" className="mt-2 flex items-center gap-1.5 text-xs text-(--text-secondary)"><Lock size={12} aria-hidden="true" />{planName ? t(`Locked designs are not included in your plan (${planName}). Contact us to upgrade.`, `រចនាដែលជាប់សោមិនរួមបញ្ចូលក្នុងគម្រោងរបស់អ្នក (${planName}) ទេ។ សូមទាក់ទងយើងដើម្បីដំឡើងគម្រោង។`) : t('Locked designs are not included in your plan. Contact us to upgrade.', 'រចនាដែលជាប់សោមិនរួមបញ្ចូលក្នុងគម្រោងរបស់អ្នកទេ។ សូមទាក់ទងយើងដើម្បីដំឡើងគម្រោង។')}</p>}        {setting.public_template_key && !allowed.has(setting.public_template_key) && <p role="status" className="mt-2 text-xs font-semibold text-(--danger)">{t('Your saved design is no longer in your plan, so guests see the normal website. Choose an unlocked design or reset.', 'រចនាដែលបានរក្សាទុករបស់អ្នកលែងមានក្នុងគម្រោងហើយ ដូច្នេះភ្ញៀវឃើញគេហទំព័រធម្មតា។ សូមជ្រើសរចនាដែលបានបើក ឬកំណត់ឡើងវិញ។')}</p>}
       </div>
       <fieldset className="min-w-0 border-t border-(--bg-border) pt-5" disabled={!selected}>
         <legend className="text-sm font-semibold">{t('When should it appear?', 'តើគួរបង្ហាញនៅពេលណា?')}</legend>
@@ -227,12 +251,12 @@ export function SeasonalTemplateForm({ setting, previewBase }: { setting: Settin
     </form>
     <section aria-labelledby="seasonal-preview-title" className="min-w-0 border-t border-(--bg-border) pt-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 id="seasonal-preview-title" className="text-base font-semibold">{t('Live website preview', 'មើលគេហទំព័រផ្ទាល់ជាមុន')}</h3><p className="mt-1 text-xs text-(--text-secondary)">{t('The actual guest website design, without publishing your selection.', 'រចនាគេហទំព័រភ្ញៀវពិតប្រាកដ ដោយមិនផ្សព្វផ្សាយជម្រើសរបស់អ្នក។')}</p></div><div className="flex gap-2"><button type="button" onClick={() => setDevice('desktop')} aria-pressed={device === 'desktop'} aria-label={t('Desktop preview', 'មើលលើកុំព្យូទ័រ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Monitor size={18} /></button><button type="button" onClick={() => setDevice('mobile')} aria-pressed={device === 'mobile'} aria-label={t('Mobile preview', 'មើលលើទូរស័ព្ទ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Smartphone size={18} /></button></div></div>
-      {previewUrl ? <div className="overflow-x-auto rounded-xl border border-(--bg-border) bg-(--bg-elevated) p-2 sm:p-4">{!fullPreviewOpen && <iframe key={previewUrl} title={t('Live seasonal guest website preview', 'មើលគេហទំព័រភ្ញៀវតាមរដូវបុណ្យផ្ទាល់ជាមុន')} src={previewUrl} className="mx-auto block h-[620px] w-full rounded-lg border border-(--bg-border) bg-white" style={{ maxWidth: device === 'mobile' ? 390 : 1024 }} referrerPolicy="no-referrer" loading="lazy" />}<button type="button" onClick={() => setFullPreviewOpen(true)} aria-haspopup="dialog" aria-controls="seasonal-full-preview" className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold text-(--primary) hover:bg-(--primary-glow)"><Maximize2 size={15} aria-hidden="true" />{t('Expand preview', 'ពង្រីកការមើលជាមុន')}</button></div> : <p role="status" className="rounded-xl border border-(--bg-border) p-4 text-sm text-(--text-secondary)">{t('Set NEXT_PUBLIC_OWNER_SITE_URL in the admin dashboard to enable the live preview.', 'សូមកំណត់ NEXT_PUBLIC_OWNER_SITE_URL ក្នុងផ្ទាំងអ្នកគ្រប់គ្រង ដើម្បីបើកការមើលផ្ទាល់ជាមុន។')}</p>}
+      {previewUrl ? <div className="overflow-x-auto rounded-xl border border-(--bg-border) bg-(--bg-elevated) p-2 sm:p-4">{!fullPreviewOpen && <iframe key={previewUrl} title={t('Live theme preview of the guest website', 'មើលរចនាប័ទ្មគេហទំព័រភ្ញៀវផ្ទាល់ជាមុន')} src={previewUrl} className="mx-auto block h-[620px] w-full rounded-lg border border-(--bg-border) bg-white" style={{ maxWidth: device === 'mobile' ? 390 : 1024 }} referrerPolicy="no-referrer" loading="lazy" />}<button type="button" onClick={() => setFullPreviewOpen(true)} aria-haspopup="dialog" aria-controls="seasonal-full-preview" className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold text-(--primary) hover:bg-(--primary-glow)"><Maximize2 size={15} aria-hidden="true" />{t('Expand preview', 'ពង្រីកការមើលជាមុន')}</button></div> : <p role="status" className="rounded-xl border border-(--bg-border) p-4 text-sm text-(--text-secondary)">{t('Set NEXT_PUBLIC_OWNER_SITE_URL in the admin dashboard to enable the live preview.', 'សូមកំណត់ NEXT_PUBLIC_OWNER_SITE_URL ក្នុងផ្ទាំងអ្នកគ្រប់គ្រង ដើម្បីបើកការមើលផ្ទាល់ជាមុន។')}</p>}
     </section>
     <dialog ref={previewDialog} id="seasonal-full-preview" onClose={() => setFullPreviewOpen(false)} aria-labelledby="seasonal-full-preview-title" className="fixed inset-0 m-0 h-[calc(100*var(--dvh))] max-h-[calc(100*var(--dvh))] w-dvw max-w-none border-0 bg-(--bg-base) p-0 text-(--text-primary) backdrop:bg-black/70">
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-(--bg-border) bg-(--bg-card) px-4 py-2 sm:px-6"><div><h3 id="seasonal-full-preview-title" className="text-sm font-semibold">{t('Full-screen seasonal preview', 'មើលរដូវបុណ្យពេញអេក្រង់ជាមុន')}</h3><p className="text-xs text-(--text-secondary)">{t('Preview only · Changes are not published', 'មើលជាមុនតែប៉ុណ្ណោះ · ការផ្លាស់ប្តូរមិនត្រូវបានផ្សព្វផ្សាយទេ')}</p></div><div className="flex items-center gap-2"><button type="button" onClick={() => setDevice('desktop')} aria-pressed={device === 'desktop'} aria-label={t('Desktop preview', 'មើលលើកុំព្យូទ័រ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Monitor size={18} /></button><button type="button" onClick={() => setDevice('mobile')} aria-pressed={device === 'mobile'} aria-label={t('Mobile preview', 'មើលលើទូរស័ព្ទ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Smartphone size={18} /></button><button type="button" onClick={() => previewDialog.current?.close()} aria-label={t('Close full-screen preview', 'បិទការមើលពេញអេក្រង់')} className="rounded-lg border border-(--bg-border) p-2 hover:bg-(--bg-elevated)"><X size={18} /></button></div></div>
-        <div className="min-h-0 flex-1 overflow-auto bg-(--bg-elevated) p-2 sm:p-4">{fullPreviewOpen && previewUrl && <iframe key={previewUrl} title={t('Full-screen seasonal guest website preview', 'មើលគេហទំព័រភ្ញៀវតាមរដូវបុណ្យពេញអេក្រង់ជាមុន')} src={previewUrl} className="mx-auto block h-full min-h-[500px] w-full border border-(--bg-border) bg-white" style={{ maxWidth: device === 'mobile' ? 390 : undefined }} referrerPolicy="no-referrer" />}</div>
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-(--bg-border) bg-(--bg-card) px-4 py-2 sm:px-6"><div><h3 id="seasonal-full-preview-title" className="text-sm font-semibold">{t('Full-screen theme preview', 'មើលរចនាប័ទ្មពេញអេក្រង់ជាមុន')}</h3><p className="text-xs text-(--text-secondary)">{t('Preview only · Changes are not published', 'មើលជាមុនតែប៉ុណ្ណោះ · ការផ្លាស់ប្តូរមិនត្រូវបានផ្សព្វផ្សាយទេ')}</p></div><div className="flex items-center gap-2"><button type="button" onClick={() => setDevice('desktop')} aria-pressed={device === 'desktop'} aria-label={t('Desktop preview', 'មើលលើកុំព្យូទ័រ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Monitor size={18} /></button><button type="button" onClick={() => setDevice('mobile')} aria-pressed={device === 'mobile'} aria-label={t('Mobile preview', 'មើលលើទូរស័ព្ទ')} className="rounded-lg border border-(--bg-border) p-2 aria-pressed:bg-(--primary-glow) aria-pressed:text-(--primary)"><Smartphone size={18} /></button><button type="button" onClick={() => previewDialog.current?.close()} aria-label={t('Close full-screen preview', 'បិទការមើលពេញអេក្រង់')} className="rounded-lg border border-(--bg-border) p-2 hover:bg-(--bg-elevated)"><X size={18} /></button></div></div>
+        <div className="min-h-0 flex-1 overflow-auto bg-(--bg-elevated) p-2 sm:p-4">{fullPreviewOpen && previewUrl && <iframe key={previewUrl} title={t('Full-screen theme preview of the guest website', 'មើលរចនាប័ទ្មគេហទំព័រភ្ញៀវពេញអេក្រង់ជាមុន')} src={previewUrl} className="mx-auto block h-full min-h-[500px] w-full border border-(--bg-border) bg-white" style={{ maxWidth: device === 'mobile' ? 390 : undefined }} referrerPolicy="no-referrer" />}</div>
       </div>
     </dialog>
   </div>

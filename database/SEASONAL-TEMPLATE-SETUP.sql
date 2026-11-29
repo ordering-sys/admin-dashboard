@@ -10,7 +10,8 @@ alter table public.platform_restaurants
 do $$ begin
   if not exists (select 1 from pg_constraint where conrelid = 'public.platform_restaurants'::regclass and conname = 'platform_restaurants_public_template_key_check') then
     alter table public.platform_restaurants add constraint platform_restaurants_public_template_key_check
-      check (public_template_key is null or public_template_key in ('christmas', 'khmer_new_year', 'chinese_new_year', 'new_year', 'water_festival'));
+      -- Any template name; the apps decide which templates exist (lib/seasonal-templates.ts).
+      check (public_template_key is null or public_template_key ~ '^[a-z_]{1,40}$');
   end if;
   if not exists (select 1 from pg_constraint where conrelid = 'public.platform_restaurants'::regclass and conname = 'platform_restaurants_public_template_window_check') then
     alter table public.platform_restaurants add constraint platform_restaurants_public_template_window_check

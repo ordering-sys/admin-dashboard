@@ -11,7 +11,7 @@ import { Check, ChevronDown } from 'lucide-react'
 
 export type SelectOption<V extends string | number> = { value: V; label: string; detail?: string }
 
-export function Select<V extends string | number>({ value, options, onChange, label, placeholder = '—', disabled = false, align = 'left' }: {
+export function Select<V extends string | number>({ value, options, onChange, label, placeholder = '—', disabled = false, align = 'left', name }: {
   value: V | null
   options: readonly SelectOption<V>[]
   onChange: (value: V) => void
@@ -21,6 +21,8 @@ export function Select<V extends string | number>({ value, options, onChange, la
   disabled?: boolean
   /** Which edge the menu lines up with; use 'right' for a select at the right of a row. */
   align?: 'left' | 'right'
+  /** Form field name: submits the chosen value with the surrounding form, like a native select. */
+  name?: string
 }) {
   const id = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -96,6 +98,7 @@ export function Select<V extends string | number>({ value, options, onChange, la
   }
 
   return <div ref={rootRef} className="relative min-w-0">
+    {name && <input type="hidden" name={name} value={value ?? ''} />}
     <button ref={triggerRef} type="button" disabled={disabled} role="combobox" aria-label={label} aria-haspopup="listbox"
       aria-controls={open ? `${id}-options` : undefined} aria-expanded={open} onClick={() => (open ? setOpen(false) : openMenu())} onKeyDown={onTriggerKeyDown}
       className="flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border border-(--bg-border) bg-(--bg-elevated) px-3 text-left text-sm text-(--text-primary) transition-colors hover:border-(--text-secondary) focus:border-(--primary) focus:outline-none focus:ring-2 focus:ring-(--primary-glow) disabled:cursor-not-allowed disabled:opacity-50">

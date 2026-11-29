@@ -1,6 +1,6 @@
 
 
-import { Bell, ChartNoAxesCombined, ClipboardList, Globe, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, ScrollText, Settings, UserRound } from 'lucide-react'
+import { Bell, ChartNoAxesCombined, ClipboardList, Globe, LayoutDashboard, QrCode, Users, Utensils, Building2, CreditCard, Layers, LifeBuoy, Palette, ScrollText, Settings, UserRound } from 'lucide-react'
 import type { Bilingual } from '@/lib/i18n'
 import type { Role } from '@/lib/roles'
 
@@ -17,6 +17,7 @@ export const platformNavigation = [
   { href: '/platform/clients', label: { en: 'Clients & restaurants', km: 'អតិថិជន និងភោជនីយដ្ឋាន' }, description: { en: 'Client accounts & access', km: 'គណនីអតិថិជន និងសិទ្ធិចូលប្រើ' }, group: GROUPS.platform, icon: Building2 },
   { href: '/platform/subscriptions', label: { en: 'Subscriptions & billing', km: 'ការជាវ និងវិក្កយបត្រ' }, description: { en: 'Plans, trials & billing records', km: 'គម្រោង ការសាកល្បង និងកំណត់ត្រាវិក្កយបត្រ' }, group: GROUPS.business, icon: CreditCard },
   { href: '/platform/plans', label: { en: 'Plans & services', km: 'គម្រោង និងសេវាកម្ម' }, description: { en: 'Monthly system plans & add-ons', km: 'គម្រោងប្រចាំខែ និងសេវាបន្ថែម' }, group: GROUPS.business, icon: Layers },
+  { href: '/platform/themes', label: { en: 'Themes & features', km: 'រចនាប័ទ្ម និងមុខងារ' }, description: { en: 'Turn colours & themes on or off', km: 'បើក ឬបិទពណ៌ និងរចនាប័ទ្ម' }, group: GROUPS.business, icon: Palette },
   { href: '/platform/support', label: { en: 'Support', km: 'ជំនួយ' }, description: { en: 'Client requests & resolutions', km: 'សំណើអតិថិជន និងដំណោះស្រាយ' }, group: GROUPS.management, icon: LifeBuoy },
   { href: '/platform/audit', label: { en: 'Audit logs', km: 'កំណត់ត្រាសវនកម្ម' }, description: { en: 'Platform changes & actors', km: 'ការផ្លាស់ប្តូរ និងអ្នកធ្វើ' }, group: GROUPS.management, icon: ScrollText },
   { href: '/platform/settings', label: { en: 'System settings', km: 'ការកំណត់ប្រព័ន្ធ' }, description: { en: 'Platform identity & defaults', km: 'អត្តសញ្ញាណប្រព័ន្ធ និងតម្លៃលំនាំដើម' }, group: GROUPS.management, icon: Settings },
