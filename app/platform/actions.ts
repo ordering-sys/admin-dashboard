@@ -8,6 +8,8 @@ import type { FormState } from '@/lib/platform-schema'
 import { getT } from '@/lib/i18n-server'
 import { isPerk } from '@/lib/perks'
 import { isFeatureStatus } from '@/lib/feature-status-shared'
+import { adminMainDomain, adminSubdomainRoot } from '@/lib/admin-domains'
+import { addVercelDomain, removeVercelDomain } from '@/lib/vercel-domains'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PLAN_STYLE_DEFAULTS: Record<string, string> = { card_style: 'standard', accent: '#d98a2b', perks: '' }
@@ -159,4 +161,60 @@ export async function setFeatureStatus(key: string, status: string): Promise<For
   revalidatePath('/platform', 'layout')
   revalidatePath('/website')
   return { success: t('Status saved.', 'បានរក្សាទុកស្ថានភាព។') }
+}
+
+const DOMAIN_PATTERN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
+const SUBDOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$/
+const RESERVED_ADMIN_NAMES = new Set(['www', 'admin', 'api', 'app', 'mail', 'shop', 'kitchen', 'kds', 'dashboard', 'platform', 'static', 'cdn', 'assets', 'help', 'support', 'status', 'billing', 'login', 'auth'])
+const toHost = (value: string) => value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/\.$/, '')
+
+/** Set or remove a restaurant's own admin dashboard address (free subdomain or its own domain). */
+export async function setAdminDomain(restaurantId: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  if (!uuid.test(restaurantId)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
+  const mode = form.get('mode')
+  const remove = form.get('remove') === '1'
+  const input = String(form.get(mode === 'subdomain' ? 'admin_subdomain' : 'admin_custom_domain') ?? '')
+  const root = adminSubdomainRoot()
+  let domain: string | null = null
+
+  if (!remove) {
+    if (mode === 'subdomain') {
+      if (!root) return { error: t('Set ADMIN_MAIN_DOMAIN to enable free admin addresses.', 'សូមកំណត់ ADMIN_MAIN_DOMAIN ដើម្បីបើកអាសយដ្ឋានអ្នកគ្រប់គ្រងឥតគិតថ្លៃ។') }
+      const host = toHost(input)
+      const name = host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : host
+      if (!SUBDOMAIN_PATTERN.test(name)) return { error: t('Use 3–63 letters, numbers or hyphens, such as kopihouse.', 'ប្រើអក្សរ លេខ ឬសញ្ញា - ពី ៣ ដល់ ៦៣ តួ ដូចជា kopihouse។') }
+      if (RESERVED_ADMIN_NAMES.has(name)) return { error: t('This name is reserved. Please choose another.', 'ឈ្មោះនេះត្រូវបានបម្រុងទុក។ សូមជ្រើសឈ្មោះផ្សេង។') }
+      domain = `${name}.${root}`
+    } else if (mode === 'custom') {
+      domain = toHost(input)
+      if (!domain || domain.length > 253 || !DOMAIN_PATTERN.test(domain)) return { error: t('Enter a valid domain, such as admin.kopihouse.com.', 'សូមបញ្ចូលដែនត្រឹមត្រូវ ដូចជា admin.kopihouse.com។') }
+      if (domain === adminMainDomain() || (root && domain.endsWith(`.${root}`))) return { error: t('Use the free address option for this name.', 'សូមប្រើជម្រើសអាសយដ្ឋានឥតគិតថ្លៃសម្រាប់ឈ្មោះនេះ។') }
+    } else return { error: t('Choose an address type.', 'សូមជ្រើសរើសប្រភេទអាសយដ្ឋាន។') }
+  }
+
+  const db = createAdminClient()
+  const { data: current, error: loadError } = await db.from('platform_restaurants').select('admin_custom_domain').eq('id', restaurantId).maybeSingle()
+  if (loadError || !current) return { error: t('Could not load the restaurant. Apply database/ADMIN-DOMAIN-SETUP.sql in Supabase.', 'មិនអាចផ្ទុកភោជនីយដ្ឋានបានទេ។ សូមអនុវត្ត database/ADMIN-DOMAIN-SETUP.sql នៅក្នុង Supabase។') }
+  const previous = (current.admin_custom_domain as string | null) ?? null
+  if (domain === previous) return { success: t('No change.', 'គ្មានការផ្លាស់ប្តូរ។') }
+  if (domain) {
+    // An admin address must not clash with any shop's guest website address either.
+    const [admins, shops] = await Promise.all([
+      db.from('platform_restaurants').select('id').eq('admin_custom_domain', domain).neq('id', restaurantId).limit(1),
+      db.from('platform_restaurants').select('id').eq('public_custom_domain', domain).limit(1),
+    ])
+    if (admins.data?.length || shops.data?.length) return { error: t('This address is already in use.', 'អាសយដ្ឋាននេះត្រូវបានប្រើរួចហើយ។') }
+  }
+
+  // Free names are covered by the *.root wildcard; only the restaurant's own domain is attached to the project.
+  const adminProject = process.env.VERCEL_ADMIN_PROJECT_ID
+  const isOwn = (value: string | null) => !!value && !(root && value.endsWith(`.${root}`))
+  if (adminProject && isOwn(domain) && !(await addVercelDomain(domain!, adminProject))) return { error: t('Could not connect the domain to the hosting. Please try again later.', 'មិនអាចភ្ជាប់ដែនទៅម៉ាស៊ីនបម្រើបានទេ។ សូមព្យាយាមម្តងទៀតពេលក្រោយ។') }
+  const { error } = await db.rpc('platform_set_admin_domain', { p_restaurant: restaurantId, p_domain: domain, p_actor: actor.id })
+  if (error) return { error: t('Could not save the admin address. Apply database/ADMIN-DOMAIN-SETUP.sql in Supabase.', 'មិនអាចរក្សាទុកអាសយដ្ឋានអ្នកគ្រប់គ្រងបានទេ។ សូមអនុវត្ត database/ADMIN-DOMAIN-SETUP.sql នៅក្នុង Supabase។') }
+  if (adminProject && isOwn(previous)) await removeVercelDomain(previous!, adminProject)
+  revalidatePath('/platform', 'layout')
+  return { success: domain ? t(`Admin address set to ${domain}.`, `បានកំណត់អាសយដ្ឋានអ្នកគ្រប់គ្រងជា ${domain}។`) : t('Admin address removed.', 'បានដកអាសយដ្ឋានអ្នកគ្រប់គ្រងចេញ។') }
 }

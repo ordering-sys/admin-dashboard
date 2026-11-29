@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { normalizeRole } from "@/lib/roles";
+import { requestHost, restaurantForAdminHost } from "@/lib/admin-domains";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -17,7 +18,7 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" }
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           return null;
         }
@@ -47,6 +48,9 @@ export const authOptions: NextAuthOptions = {
 
         // Report account restrictions only after verifying the password.
         if (user.active === false) throw new Error('AccountDisabled');
+        // A restaurant's own admin address only lets that restaurant's staff in; super admins use the main domain.
+        const domainRestaurant = await restaurantForAdminHost(requestHost(req?.headers));
+        if (domainRestaurant && (user.role === 'super_admin' || user.restaurant_id !== domainRestaurant)) return null;
         if (user.role !== 'super_admin' && user.restaurant_id) {
           const { data: restaurant, error: restaurantError } = await supabase.from('platform_restaurants').select('status, operations_enabled').eq('id', user.restaurant_id).maybeSingle();
           if (restaurantError || !restaurant) throw new Error('WorkspaceUnavailable');
