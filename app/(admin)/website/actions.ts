@@ -12,6 +12,7 @@ import { SEASONAL_TEMPLATE_KEYS } from '@/lib/seasonal-templates'
 import { getPlanPerks } from '@/lib/plan-perks'
 import { getFeatureStatuses } from '@/lib/feature-status'
 import { PERK_CUSTOM_COLORS, templatePerk } from '@/lib/perks'
+import { addVercelDomain, removeVercelDomain, shopSubdomainRoot } from '@/lib/vercel-domains'
 
 export async function updatePublicShopInfo(_state: ProfileState, formData: FormData): Promise<ProfileState> {
   const t = await getT()
@@ -167,4 +168,63 @@ export async function updateWebsiteImage(_state: ProfileState, formData: FormDat
   }
   revalidatePath('/website')
   return { message: nextUrl ? t(`${name.en} saved.`, `បានរក្សាទុក${name.km}។`) : t(`${name.en} reset to built-in.`, `បានកំណត់${name.km}ទៅលំនាំដើមវិញ។`), success: true }
+}
+
+const DOMAIN_PATTERN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
+const SUBDOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$/
+const RESERVED_SUBDOMAINS = new Set(['www', 'admin', 'api', 'app', 'mail', 'shop', 'kitchen', 'kds', 'dashboard', 'static', 'cdn', 'assets', 'help', 'support', 'status', 'billing'])
+const toHost = (value: string) => value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/\.$/, '')
+
+export async function updateCustomDomain(_state: ProfileState, formData: FormData): Promise<ProfileState> {
+  const t = await getT()
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: t('Admin access is required. Please sign in again.', 'ត្រូវការសិទ្ធិអ្នកគ្រប់គ្រង។ សូមចូលម្តងទៀត។'), success: false }
+  const mode = formData.get('mode')
+  const input = formData.get(mode === 'subdomain' ? 'public_subdomain' : 'public_custom_domain')
+  if ((mode !== 'subdomain' && mode !== 'custom') || typeof input !== 'string') return { message: t('Invalid domain. Please refresh and try again.', 'ដែនមិនត្រឹមត្រូវ។ សូមផ្ទុកឡើងវិញ ហើយព្យាយាមម្តងទៀត។'), success: false }
+  const remove = formData.get('remove') === '1'
+  const root = shopSubdomainRoot()
+  let subdomain: string | null = null
+  let domain: string | null = null
+
+  if (mode === 'subdomain') {
+    if (!root) return { message: t('Free subdomains are not enabled on this platform.', 'ដែនរងឥតគិតថ្លៃមិនទាន់បើកនៅលើវេទិកានេះទេ។'), success: false }
+    // Accept "kopihouse", "kopihouse.shop.joubknea.com" or a pasted URL.
+    const host = toHost(input)
+    subdomain = remove ? null : (host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : host) || null
+    if (subdomain && !SUBDOMAIN_PATTERN.test(subdomain)) return { message: t('Use 3–63 letters, numbers or hyphens, such as kopihouse.', 'ប្រើអក្សរ លេខ ឬសញ្ញា - ពី ៣ ដល់ ៦៣ តួ ដូចជា kopihouse។'), success: false }
+    if (subdomain && RESERVED_SUBDOMAINS.has(subdomain)) return { message: t('This name is reserved. Please choose another.', 'ឈ្មោះនេះត្រូវបានបម្រុងទុក។ សូមជ្រើសឈ្មោះផ្សេង។'), success: false }
+  } else {
+    domain = remove ? null : toHost(input) || null
+    if (domain && (domain.length > 253 || !DOMAIN_PATTERN.test(domain))) {
+      return { message: t('Enter a valid domain, such as kopihouse.com.', 'សូមបញ្ចូលដែនត្រឹមត្រូវ ដូចជា kopihouse.com។'), success: false }
+    }
+    if (domain && root && (domain === root || domain.endsWith(`.${root}`))) {
+      return { message: t('Use the free subdomain option for this address.', 'សូមប្រើជម្រើសដែនរងឥតគិតថ្លៃសម្រាប់អាសយដ្ឋាននេះ។'), success: false }
+    }
+  }
+
+  const db = createAdminClient()
+  const column = mode === 'subdomain' ? 'public_subdomain' : 'public_custom_domain'
+  const wanted = subdomain ?? domain
+  if (wanted) {
+    const { data: taken } = await db.from('platform_restaurants').select('id').eq(column, wanted).neq('id', actor.restaurantId).maybeSingle()
+    if (taken) return { message: mode === 'subdomain' ? t('This subdomain is already taken.', 'ដែនរងនេះត្រូវបានយករួចហើយ។') : t('This domain is already used by another shop.', 'ដែននេះត្រូវបានប្រើដោយហាងផ្សេងរួចហើយ។'), success: false }
+  }
+  const { data: current } = await db.from('platform_restaurants').select('public_custom_domain').eq('id', actor.restaurantId).maybeSingle()
+  const previousCustom = (current?.public_custom_domain as string | null | undefined) ?? null
+
+  if (domain && domain !== previousCustom && !(await addVercelDomain(domain))) {
+    return { message: t('Could not connect the domain to the hosting. Please try again later.', 'មិនអាចភ្ជាប់ដែនទៅម៉ាស៊ីនបម្រើបានទេ។ សូមព្យាយាមម្តងទៀតពេលក្រោយ។'), success: false }
+  }
+  // A shop uses one address type at a time: saving one clears the other.
+  const update = remove ? { [column]: null } : { public_subdomain: subdomain, public_custom_domain: domain }
+  const { data, error } = await db.from('platform_restaurants').update(update)
+    .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
+  if (error || !data) return { message: t('Could not save the domain. Check that CUSTOM-DOMAIN-SETUP.sql has been applied.', 'មិនអាចរក្សាទុកដែនបានទេ។ សូមពិនិត្យថាបានអនុវត្ត CUSTOM-DOMAIN-SETUP.sql រួចហើយ។'), success: false }
+  const customAfter = remove ? (mode === 'custom' ? null : previousCustom) : domain
+  if (previousCustom && previousCustom !== customAfter) await removeVercelDomain(previousCustom)
+  revalidatePath('/website')
+  if (remove) return { message: t('Address removed.', 'បានដកអាសយដ្ឋានចេញ។'), success: true }
+  return { message: mode === 'subdomain' ? t('Shop address saved.', 'បានរក្សាទុកអាសយដ្ឋានហាង។') : t('Custom domain saved.', 'បានរក្សាទុកដែនផ្ទាល់ខ្លួន។'), success: true }
 }
