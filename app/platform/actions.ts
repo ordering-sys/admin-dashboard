@@ -166,6 +166,40 @@ export async function setClientAdminAccess(id: string, active: boolean, _state: 
   return { success: t('Account access updated.', 'បានធ្វើបច្ចុប្បន្នភាពសិទ្ធិគណនី។') }
 }
 
+/**
+ * Turns a restaurant's cashier or chef account on or off. Owner (admin) accounts use
+ * setClientAdminAccess. A disabled account is signed out on its next request.
+ */
+export async function setStaffAccess(id: string, active: boolean, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(id)) return { error: t('Invalid account.', 'គណនីមិនត្រឹមត្រូវ។') }
+  if (!reason || reason.length > 200) return { error: t('Enter a reason (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុ (មិនលើសពី 200 តួអក្សរ)។') }
+  const db = createAdminClient()
+  const { data: account, error } = await db.from('admin_users').select('id, name, email, role, active, restaurant_id').eq('id', id).maybeSingle()
+  if (error || !account) return { error: t('Account not found.', 'រកមិនឃើញគណនី។') }
+  if (!['cashier', 'chef'].includes(String(account.role))) return { error: t('Only cashier and chef accounts can be changed here.', 'អាចផ្លាស់ប្តូរបានតែគណនីអ្នកគិតលុយ និងចុងភៅប៉ុណ្ណោះនៅទីនេះ។') }
+  if ((account.active !== false) === active) return { success: active ? t('Account is already active.', 'គណនីសកម្មរួចហើយ។') : t('Account is already disabled.', 'គណនីបានបិទរួចហើយ។') }
+  // Re-enabling must respect the plan's staff allowance, as adding staff does.
+  if (active && account.restaurant_id) {
+    const [{ data: plan }, { count, error: countError }] = await Promise.all([
+      db.rpc('platform_restaurant_plan', { p_restaurant_id: account.restaurant_id }).maybeSingle(),
+      db.from('admin_users').select('id', { count: 'exact', head: true }).eq('restaurant_id', account.restaurant_id).neq('role', 'super_admin').not('active', 'is', false),
+    ])
+    const limit = Number((plan as { staff_limit?: number } | null)?.staff_limit)
+    if (countError) return { error: t('Could not check the plan’s staff allowance. Please try again.', 'មិនអាចពិនិត្យចំនួនបុគ្គលិកអនុញ្ញាតបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+    if (Number.isFinite(limit) && (count ?? 0) >= limit) return { error: t(`This restaurant already uses all ${limit} staff places on its plan. Disable another account or upgrade the plan first.`, `ភោជនីយដ្ឋាននេះបានប្រើកន្លែងបុគ្គលិកទាំង ${limit} របស់គម្រោងហើយ។ សូមបិទគណនីផ្សេង ឬដំឡើងគម្រោងជាមុនសិន។`) }
+  }
+  const { data: updated, error: updateError } = await db.from('admin_users').update({ active })
+    .eq('id', id).in('role', ['cashier', 'chef']).select('id').maybeSingle()
+  if (updateError || !updated) return { error: t('Could not change account access.', 'មិនអាចផ្លាស់ប្តូរសិទ្ធិគណនីបានទេ។') }
+  const snapshot = { id, name: account.name, email: account.email, role: account.role, restaurant_id: account.restaurant_id }
+  await writeAudit(db, actor.id, 'accounts', id, reason, { ...snapshot, active: !active }, { ...snapshot, active })
+  revalidatePath('/platform', 'layout')
+  return { success: active ? t('Account enabled.', 'បានបើកគណនី។') : t('Account disabled. They are signed out now.', 'បានបិទគណនី។ ពួកគេត្រូវបានចាកចេញឥឡូវនេះ។') }
+}
+
 /** Platform-wide status of a guest website feature (custom colours, a theme), from /platform/themes. */
 export async function setFeatureStatus(key: string, status: string): Promise<FormState> {
   const actor = await requirePlatformOwner()

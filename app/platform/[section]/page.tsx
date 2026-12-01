@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { PlatformForm } from '@/components/PlatformForm'
 import { PlatformSetupNotice } from '@/components/PlatformSetupNotice'
 import { savePlatformRecord, createClientAdmin, setClientAdminAccess, deletePlan } from '../actions'
-import { PlatformClients } from '@/components/PlatformClients'
+import { PlatformClients, type RestaurantUsage } from '@/components/PlatformClients'
 import { PlatformSubscriptions } from '@/components/PlatformSubscriptions'
 import { PlatformSupport } from '@/components/PlatformSupport'
 import { PlatformSettings } from '@/components/PlatformSettings'
@@ -75,10 +75,15 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   if (section === 'clients' && !failed) {
     // Rows are ordered by latest period end, so the first one per restaurant is its current subscription.
     const currentSubscription = new Map<string, { plan: string; status: string; period_end: string }>()
+    const currentPlanId = new Map<string, string>()
     for (const row of subscriptions.data ?? []) {
-      if (!currentSubscription.has(row.restaurant_id)) currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? t('Plan', 'គម្រោង'), status: String(row.status), period_end: String(row.period_end) })
+      if (!currentSubscription.has(row.restaurant_id)) {
+        currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? t('Plan', 'គម្រោង'), status: String(row.status), period_end: String(row.period_end) })
+        currentPlanId.set(row.restaurant_id, String(row.plan_id))
+      }
     }
-    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
+    const usage = await loadRestaurantUsage(records.rows.map(row => row.id), currentPlanId, plans.rows)
+    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
   }
   if (section === 'plans' && !failed && !pricingSchema.error) {
     // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.
@@ -220,4 +225,37 @@ function auditTarget(before: unknown, after: unknown, recordId: string, lookupNa
   if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 120)
   const restaurant = pick(after, 'restaurant_id') ?? pick(before, 'restaurant_id')
   return lookupNames.get(String(restaurant ?? '')) || lookupNames.get(recordId) || ''
+}
+
+/**
+ * Per-restaurant usage for the clients page: active tables and staff against the current
+ * plan's allowance (counted the same way the admin app enforces them), orders this month
+ * in Cambodia time, and the staff list. Returns an empty map if any query fails, so the
+ * page still loads and simply shows usage as unavailable.
+ */
+async function loadRestaurantUsage(ids: string[], planIds: Map<string, string>, plans: Record<string, unknown>[]) {
+  const usage = new Map<string, RestaurantUsage>()
+  if (!ids.length) return usage
+  const db = createAdminClient()
+  const monthStart = `${platformToday().slice(0, 8)}01T00:00:00+07:00`
+  const [tables, staff, ...orders] = await Promise.all([
+    db.from('tables').select('restaurant_id').in('restaurant_id', ids).eq('active', true).limit(50000),
+    db.from('admin_users').select('id, name, email, role, active, restaurant_id').in('restaurant_id', ids).neq('role', 'super_admin').order('created_at').limit(10000),
+    ...ids.map(id => db.from('orders').select('id', { count: 'exact', head: true }).eq('restaurant_id', id).gte('created_at', monthStart)),
+  ])
+  if (tables.error || staff.error) return usage
+  const planById = new Map(plans.map(plan => [String(plan.id), plan]))
+  ids.forEach((id, index) => {
+    const plan = planById.get(planIds.get(id) ?? '')
+    const people = (staff.data ?? []).filter(row => row.restaurant_id === id)
+    usage.set(id, {
+      tables: (tables.data ?? []).filter(row => row.restaurant_id === id).length,
+      tableLimit: plan ? Number(plan.table_limit) : null,
+      staff: people.filter(row => row.active !== false).length,
+      staffLimit: plan ? Number(plan.staff_limit) : null,
+      ordersThisMonth: orders[index].error ? null : orders[index].count ?? 0,
+      people: people.map(row => ({ id: String(row.id), name: String(row.name ?? ''), email: String(row.email ?? ''), role: String(row.role), active: row.active !== false })),
+    })
+  })
+  return usage
 }
