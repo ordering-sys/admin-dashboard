@@ -17,6 +17,7 @@ import { getLang } from '@/lib/i18n-server'
 import { createT, type Lang, type Translate } from '@/lib/i18n'
 import { optionLabel } from '@/lib/platform-schema'
 import { formatCambodiaDateTime } from '@/lib/calendar'
+import { adminMainDomain, adminSubdomainRoot } from '@/lib/admin-domains'
 
 const panel = 'rounded-2xl border border-(--bg-border) bg-(--bg-card) p-6'
 const date = (lang: Lang, value: string) => formatCambodiaDateTime(value, lang)
@@ -77,7 +78,7 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
     for (const row of subscriptions.data ?? []) {
       if (!currentSubscription.has(row.restaurant_id)) currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? t('Plan', 'គម្រោង'), status: String(row.status), period_end: String(row.period_end) })
     }
-    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, subscription: currentSubscription.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} />
+    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
   }
   if (section === 'plans' && !failed && !pricingSchema.error) {
     // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.

@@ -8,13 +8,14 @@ import { activateWorkspace, createClientAdmin, deactivateWorkspace, resetClientA
 import { optionLabel, type FormField } from '@/lib/platform-schema'
 import { useI18n } from '@/components/LanguageProvider'
 import { Select } from '@/components/Select'
+import { AdminDomainForm } from '@/components/AdminDomainForm'
 import styles from './PlatformClients.module.css'
 
-type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; subscription: { plan: string; status: string; period_end: string } | null }
+type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; admin_domain: string | null; subscription: { plan: string; status: string; period_end: string } | null }
 type Account = { id: string; name: string; email: string; restaurant_id: string | null; active: boolean }
-type DialogState = { kind: 'restaurant'; row?: Restaurant } | { kind: 'admin'; restaurantId?: string } | { kind: 'access'; row: Account } | { kind: 'setup'; row: Restaurant }
+type DialogState = { kind: 'restaurant'; row?: Restaurant } | { kind: 'admin'; restaurantId?: string } | { kind: 'access'; row: Account } | { kind: 'setup'; row: Restaurant } | { kind: 'domain'; row: Restaurant }
 
-export function PlatformClients({ restaurants, accounts, restaurantFields }: { restaurants: Restaurant[]; accounts: Account[]; restaurantFields: FormField[] }) {
+export function PlatformClients({ restaurants, accounts, restaurantFields, adminDomainRoot = null, adminMainDomain = null }: { restaurants: Restaurant[]; accounts: Account[]; restaurantFields: FormField[]; adminDomainRoot?: string | null; adminMainDomain?: string | null }) {
   const { t } = useI18n()
   const [tab, setTab] = useState<'restaurants' | 'accounts'>('restaurants')
   const [search, setSearch] = useState('')
@@ -34,7 +35,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
   const lookups = { restaurant_id: restaurants.map(row => ({ id: row.id, name: row.name })) }
   const total = tab === 'restaurants' ? restaurants.length : accounts.length
   const shown = tab === 'restaurants' ? visibleRestaurants.length : visibleAccounts.length
-  const dialogTitle = dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : t('Manage admin account', 'គ្រប់គ្រងគណនីអ្នកគ្រប់គ្រង')
+  const dialogTitle = dialog?.kind === 'domain' ? t('Admin address', 'អាសយដ្ឋានអ្នកគ្រប់គ្រង') : dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : t('Manage admin account', 'គ្រប់គ្រងគណនីអ្នកគ្រប់គ្រង')
   const setupAdmins = dialog?.kind === 'setup' ? accounts.filter(account => account.restaurant_id === dialog.row.id && account.active !== false) : []
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
           <div className={styles.identity}><span className={styles.avatar}>{row.name.trim().slice(0, 1).toUpperCase() || 'R'}</span><div><h3>{row.name}</h3><p>{row.contact_email}</p></div></div>
           <div><Status value={row.status} /></div>
           <button className={styles.setupLink} onClick={() => setDialog({ kind: 'setup', row })} aria-label={t(`View workspace setup for ${row.name}`, `មើលការរៀបចំកន្លែងធ្វើការសម្រាប់ ${row.name}`)}><span>{row.operations_enabled ? <><Check size={15} />{t('Setup complete', 'ការរៀបចំរួចរាល់')}</> : <><Clock3 size={15} />{t('Setup required', 'ត្រូវការរៀបចំ')}</>}</span><small>{t('View setup', 'មើលការរៀបចំ')}<ChevronRight size={12} /></small></button>
-          <div className={styles.rowActions}><button onClick={() => setDialog({ kind: 'restaurant', row })}>{t('Edit', 'កែ')}<span className="sr-only"> {row.name}</span></button><button onClick={() => setDialog({ kind: 'admin', restaurantId: row.id })} aria-label={t(`Create admin for ${row.name}`, `បង្កើតអ្នកគ្រប់គ្រងសម្រាប់ ${row.name}`)} title={t('Create admin', 'បង្កើតអ្នកគ្រប់គ្រង')}><UserPlus size={17} /></button></div>
+          <div className={styles.rowActions}><button onClick={() => setDialog({ kind: 'domain', row })} title={row.admin_domain ?? undefined}>{t('Domain', 'ដែន')}<span className="sr-only"> {row.name}</span></button><button onClick={() => setDialog({ kind: 'restaurant', row })}>{t('Edit', 'កែ')}<span className="sr-only"> {row.name}</span></button><button onClick={() => setDialog({ kind: 'admin', restaurantId: row.id })} aria-label={t(`Create admin for ${row.name}`, `បង្កើតអ្នកគ្រប់គ្រងសម្រាប់ ${row.name}`)} title={t('Create admin', 'បង្កើតអ្នកគ្រប់គ្រង')}><UserPlus size={17} /></button></div>
         </article>)}
       </div> : <div className={styles.list}>
         <div className={styles.columnHead}><span>{t('Client admin', 'អ្នកគ្រប់គ្រងអតិថិជន')}</span><span>{t('Account', 'គណនី')}</span><span>{t('Restaurant', 'ភោជនីយដ្ឋាន')}</span><span>{t('Actions', 'សកម្មភាព')}</span></div>
@@ -102,9 +103,10 @@ export function PlatformClients({ restaurants, accounts, restaurantFields }: { r
     </section>
 
     {dialog && <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} onCancel={() => setDialog(null)} onClick={event => { if (event.target === event.currentTarget) setDialog(null) }}>
-      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'restaurant' || dialog.kind === 'setup' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'setup' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : `${dialog.row.name || ''}${dialog.row.name ? ' · ' : ''}${dialog.row.email}`}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
+      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'restaurant' || dialog.kind === 'setup' || dialog.kind === 'domain' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'setup' || dialog.kind === 'domain' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : `${dialog.row.name || ''}${dialog.row.name ? ' · ' : ''}${dialog.row.email}`}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
+
       <div className={styles.dialogBody}>
-        {dialog.kind === 'setup' ? <div className={styles.setupGuide}>
+        {dialog.kind === 'domain' ? <AdminDomainForm key={dialog.row.id} restaurantId={dialog.row.id} domain={dialog.row.admin_domain} root={adminDomainRoot} mainDomain={adminMainDomain} /> : dialog.kind === 'setup' ? <div className={styles.setupGuide}>
           <ol className={styles.checklist}>
             {[
               { key: 'register', title: t('Register restaurant', 'ចុះឈ្មោះភោជនីយដ្ឋាន'), done: true, detail: t('The restaurant has been added to your platform.', 'ភោជនីយដ្ឋានត្រូវបានបន្ថែមទៅប្រព័ន្ធរបស់អ្នក។') },

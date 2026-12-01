@@ -10,6 +10,8 @@ import { PublicShopInfoForm } from './public-shop-info-form'
 import { WebsiteImagesForm } from './website-images-form'
 import { PublicAppearanceForm } from './public-appearance-form'
 import { SeasonalTemplateForm } from './seasonal-template-form'
+import { CustomDomainForm } from './custom-domain-form'
+import { shopSubdomainRoot } from '@/lib/vercel-domains'
 import { getT } from '@/lib/i18n-server'
 import { getPlanPerks } from '@/lib/plan-perks'
 import { LockedFeature, PlanSummary } from './plan-access'
@@ -35,6 +37,8 @@ export default async function GuestWebsitePage() {
     .select('public_template_key, public_template_starts_at, public_template_ends_at').eq('id', actor.restaurantId).maybeSingle()
   const { data: imageRow, error: imagesError } = await db.from('platform_restaurants')
     .select(SHOP_IMAGE_COLUMNS.join(', ')).eq('id', actor.restaurantId).maybeSingle()
+  const { data: domainRow, error: domainError } = await db.from('platform_restaurants')
+    .select('public_custom_domain, public_subdomain').eq('id', actor.restaurantId).maybeSingle()
   const perks = await getPlanPerks(actor.restaurantId)
   // Platform-wide switch (Themes & features): blocks a feature for everyone, on top of the plan.
   const statuses = await getFeatureStatuses()
@@ -68,6 +72,9 @@ export default async function GuestWebsitePage() {
       </SettingsCard>,
       seasonal: <SettingsCard id="seasonal-templates" overflowVisible title={t('Themes', 'រចនាប័ទ្ម')} description={t('Pick a festive design, preview it, and choose when guests see it.', 'ជ្រើសរើសរចនាបុណ្យ មើលជាមុន ហើយកំណត់ពេលដែលភ្ញៀវឃើញវា។')}>
         {seasonalError || !seasonal ? setupError(t, 'SEASONAL-TEMPLATE-SETUP.sql') : <SeasonalTemplateForm setting={seasonal} previewBase={ownerSiteHref('/')} allowedTemplates={perks.templates} planName={perks.planName} templateStatus={templateStatus} />}
+      </SettingsCard>,
+      domain: <SettingsCard id="custom-domain" title={t('Website address', 'អាសយដ្ឋានគេហទំព័រ')} description={t('Use a free shop address on our domain, or connect a domain you bought from a registrar.', 'ប្រើអាសយដ្ឋានហាងឥតគិតថ្លៃលើដែនរបស់យើង ឬភ្ជាប់ដែនដែលអ្នកបានទិញពីអ្នកលក់ដែន។')}>
+        {domainError || !domainRow ? setupError(t, 'CUSTOM-DOMAIN-SETUP.sql') : <CustomDomainForm domain={domainRow.public_custom_domain ?? null} subdomain={domainRow.public_subdomain ?? null} root={shopSubdomainRoot()} />}
       </SettingsCard>,
     }} />
   </div>
