@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { normalizeRole } from "@/lib/roles";
+import { passwordStamp } from "@/lib/password-stamp";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -68,6 +69,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name,
           role,
+          pwd: passwordStamp(user.password_hash),
         };
       }
     })
@@ -83,6 +85,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.pwd = user.pwd;
       }
       return token;
     },
@@ -90,6 +93,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role;
+        session.user.pwd = token.pwd;
       }
       return session;
     }

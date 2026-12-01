@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isRole, type Role } from '@/lib/roles'
 import { getRestaurantPlan } from '@/lib/subscription'
 import { redirect } from 'next/navigation'
+import { stampMatches } from '@/lib/password-stamp'
 
 /** ended: no current plan. unverified: the plan could not be checked. */
 export type SubscriptionState = 'ok' | 'ended' | 'unverified' | null
@@ -20,6 +21,8 @@ export async function getAuthenticatedUser(): Promise<CurrentUser | null> {
   const supabase = createAdminClient()
   const { data, error } = await supabase.from('admin_users').select('*').eq('id', session.user.id).maybeSingle()
   if (error || !data || !isRole(data.role) || data.active === false) return null
+  // Signed in with a password that has since been changed or reset: treat as signed out.
+  if (!stampMatches(session.user.pwd, data.password_hash)) return null
   let workspaceReady = data.role === 'super_admin'
   let restaurantName: string | null = null
   let subscription: SubscriptionState = null

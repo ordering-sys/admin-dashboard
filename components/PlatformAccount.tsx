@@ -1,10 +1,19 @@
 'use client'
 
 import { KeyRound, ShieldCheck, UserRound } from 'lucide-react'
+import { signOut } from 'next-auth/react'
+import type { FormState } from '@/lib/platform-schema'
 import { PlatformForm } from '@/components/PlatformForm'
 import { changeOwnPassword } from '@/app/platform/actions'
 import { useI18n } from '@/components/LanguageProvider'
 import { Avatar, Badge, PageHeading, card } from '@/components/platform/PlatformUi'
+
+/** After a successful change the old session no longer counts, so sign out once the message has been read. */
+async function changeAndSignOut(state: FormState, form: FormData): Promise<FormState> {
+  const result = await changeOwnPassword(state, form)
+  if (result.success) window.setTimeout(() => { void signOut({ callbackUrl: '/auth/login' }) }, 2500)
+  return result
+}
 
 export function PlatformAccount({ name, email }: { name: string; email: string }) {
   const { t } = useI18n()
@@ -31,7 +40,7 @@ export function PlatformAccount({ name, email }: { name: string; email: string }
             <p className="text-xs text-(--text-secondary)">{t('8–72 characters. Use a long phrase you don’t use anywhere else.', '8–72 តួអក្សរ។ សូមប្រើឃ្លាវែងដែលអ្នកមិនប្រើកន្លែងផ្សេង។')}</p></div>
         </div>
         <div className="max-w-lg p-5 sm:p-6">
-          <PlatformForm action={changeOwnPassword} fields={[
+          <PlatformForm action={changeAndSignOut} fields={[
             { name: 'current_password', label: { en: 'Current password', km: 'ពាក្យសម្ងាត់បច្ចុប្បន្ន' }, type: 'password', required: true },
             { name: 'password', label: { en: 'New password', km: 'ពាក្យសម្ងាត់ថ្មី' }, type: 'password', required: true },
             { name: 'confirm_password', label: { en: 'Confirm new password', km: 'បញ្ជាក់ពាក្យសម្ងាត់ថ្មី' }, type: 'password', required: true },

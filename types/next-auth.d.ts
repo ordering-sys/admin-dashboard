@@ -8,6 +8,8 @@ declare module "next-auth" {
       email: string;
       name: string;
       role: Role;
+      /** Password fingerprint; a reset makes older sessions invalid. */
+      pwd?: string;
     };
   }
 
@@ -16,6 +18,7 @@ declare module "next-auth" {
     email: string;
     name: string;
     role: Role;
+    pwd?: string;
   }
 }
 
@@ -23,5 +26,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: string;
     role: Role;
+    pwd?: string;
   }
 }

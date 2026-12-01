@@ -10,15 +10,25 @@ import { isPerk } from '@/lib/perks'
 import { isFeatureStatus } from '@/lib/feature-status-shared'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/**
+ * Adds an audit entry for changes made outside platform_write, in the same shape it uses.
+ * Best effort: the change itself has already succeeded, so a failed entry is logged, not raised.
+ */
+async function writeAudit(db: ReturnType<typeof createAdminClient>, actorId: string, entity: string, recordId: string, reason: string, before: Record<string, unknown>, after: Record<string, unknown>) {
+  const { data: me } = await db.from('admin_users').select('email').eq('id', actorId).maybeSingle()
+  const { error } = await db.from('platform_audit_logs').insert({ actor_id: actorId, actor_email: me?.email ?? null, entity, record_id: recordId, action: 'updated', reason, before_data: before, after_data: after })
+  if (error) console.error('Audit entry not saved:', { entity, recordId, message: error.message })
+}
+
 const PLAN_STYLE_DEFAULTS: Record<string, string> = { card_style: 'standard', accent: '#d98a2b', perks: '' }
 
 export async function activateWorkspace(id: string): Promise<FormState> {
-  await requirePlatformOwner()
+  const actor = await requirePlatformOwner()
   const t = await getT()
   if (!uuid.test(id)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
   const db = createAdminClient()
   const { data: restaurant, error } = await db.from('platform_restaurants')
-    .select('id, status, operations_enabled').eq('id', id).maybeSingle()
+    .select('id, name, status, operations_enabled').eq('id', id).maybeSingle()
   if (error || !restaurant) return { error: t('Restaurant not found or could not be loaded.', 'រកមិនឃើញភោជនីយដ្ឋាន ឬមិនអាចផ្ទុកបានទេ។') }
   if (restaurant.status !== 'active') return { error: t('Approve the restaurant by setting its status to Active first.', 'សូមអនុម័តភោជនីយដ្ឋានដោយកំណត់ស្ថានភាពជា សកម្ម ជាមុនសិន។') }
   if (restaurant.operations_enabled) return { success: t('Workspace is already active.', 'កន្លែងធ្វើការកំពុងដំណើរការរួចហើយ។') }
@@ -37,6 +47,7 @@ export async function activateWorkspace(id: string): Promise<FormState> {
   if (checks.some(check => check.error)) return { error: t('Restaurant data setup is incomplete. Check the tenant database migration before activation.', 'ការរៀបចំទិន្នន័យភោជនីយដ្ឋានមិនទាន់ពេញលេញ។ សូមពិនិត្យការផ្លាស់ប្តូរមូលដ្ឋានទិន្នន័យមុនពេលដំណើរការ។') }
   const { data: updated, error: updateError } = await db.from('platform_restaurants')
     .update({ operations_enabled: true }).eq('id', id).eq('status', 'active').select('id').maybeSingle()
+  if (!updateError && updated) await writeAudit(db, actor.id, 'clients', id, 'Workspace activated', { id, name: restaurant.name, operations_enabled: false }, { id, name: restaurant.name, operations_enabled: true })
   if (updateError || !updated) return { error: t('Could not activate the workspace. Check its status and try again.', 'មិនអាចដំណើរការកន្លែងធ្វើការបានទេ។ សូមពិនិត្យស្ថានភាព ហើយព្យាយាមម្តងទៀត។') }
   revalidatePath('/platform', 'layout')
   revalidatePath('/workspace-setup')
@@ -255,9 +266,7 @@ export async function resetClientAdminPassword(id: string, _state: FormState, fo
     return { error: t('Could not reset the password. Please try again.', 'មិនអាចកំណត់ពាក្យសម្ងាត់ឡើងវិញបានទេ។ សូមព្យាយាមម្តងទៀត។') }
   }
   // Best-effort audit entry; the hash itself is never stored in the log.
-  const { data: me } = await db.from('admin_users').select('email').eq('id', actor.id).maybeSingle()
-  const { error: auditError } = await db.from('platform_audit_logs').insert({ actor_id: actor.id, actor_email: me?.email ?? null, entity: 'accounts', record_id: id, action: 'updated', reason, before_data: { id }, after_data: { id, password: 'reset' } })
-  if (auditError) console.warn('Password reset audit entry not saved:', auditError.message)
+  await writeAudit(db, actor.id, 'accounts', id, reason, { id }, { id, password: 'reset' })
   revalidatePath('/platform', 'layout')
   return { success: t('Password reset. Share the new password with the owner securely.', 'បានកំណត់ពាក្យសម្ងាត់ឡើងវិញ។ សូមចែករំលែកពាក្យសម្ងាត់ថ្មីជាមួយម្ចាស់ដោយសុវត្ថិភាព។') }
 }
@@ -282,7 +291,9 @@ export async function changeOwnPassword(_state: FormState, form: FormData): Prom
   const { data: updated, error: updateError } = await db.from('admin_users').update({ password_hash })
     .eq('id', actor.id).eq('role', 'super_admin').select('id').maybeSingle()
   if (updateError || !updated) return { error: t('Could not change your password. Please try again.', 'មិនអាចប្តូរពាក្យសម្ងាត់របស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
-  return { success: t('Password changed. Use it the next time you sign in.', 'បានប្តូរពាក្យសម្ងាត់។ សូមប្រើវានៅពេលចូលលើកក្រោយ។') }
+  await writeAudit(db, actor.id, 'accounts', actor.id, 'Changed own password', { id: actor.id }, { id: actor.id, password: 'changed' })
+  // Every session, this one included, used the old password and is now signed out.
+  return { success: t('Password changed. You’ll be signed out — sign in again with your new password.', 'បានប្តូរពាក្យសម្ងាត់។ អ្នកនឹងត្រូវចាកចេញ — សូមចូលម្តងទៀតដោយប្រើពាក្យសម្ងាត់ថ្មី។') }
 }
 
 /**
@@ -290,16 +301,17 @@ export async function changeOwnPassword(_state: FormState, form: FormData): Prom
  * approved and its data is kept; its staff are sent to the setup page until it is activated again.
  */
 export async function deactivateWorkspace(id: string, _state: FormState, form: FormData): Promise<FormState> {
-  await requirePlatformOwner()
+  const actor = await requirePlatformOwner()
   const t = await getT()
   const reason = String(form.get('reason') ?? '').trim()
   if (!uuid.test(id)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
   if (!reason || reason.length > 200) return { error: t('Enter a reason (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុ (មិនលើសពី 200 តួអក្សរ)។') }
-  const { data: updated, error } = await createAdminClient().from('platform_restaurants')
-    .update({ operations_enabled: false }).eq('id', id).eq('operations_enabled', true).select('id').maybeSingle()
+  const db = createAdminClient()
+  const { data: updated, error } = await db.from('platform_restaurants')
+    .update({ operations_enabled: false }).eq('id', id).eq('operations_enabled', true).select('id, name').maybeSingle()
   if (error) return { error: t('Could not deactivate the workspace. Please try again.', 'មិនអាចបិទកន្លែងធ្វើការបានទេ។ សូមព្យាយាមម្តងទៀត។') }
   if (!updated) return { success: t('Workspace is already inactive.', 'កន្លែងធ្វើការបានបិទរួចហើយ។') }
-  console.info('Workspace deactivated', { restaurant: id, reason })
+  await writeAudit(db, actor.id, 'clients', id, reason, { id, name: updated.name, operations_enabled: true }, { id, name: updated.name, operations_enabled: false })
   revalidatePath('/platform', 'layout')
   revalidatePath('/workspace-setup')
   return { success: t('Workspace deactivated. Its data is kept; activate it again at any time.', 'បានបិទកន្លែងធ្វើការ។ ទិន្នន័យត្រូវបានរក្សាទុក; អាចដំណើរការវាឡើងវិញនៅពេលណាក៏បាន។') }
