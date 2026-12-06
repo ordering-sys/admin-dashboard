@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, CalendarClock, CircleCheck, Clock3, Download, LoaderCircle, QrCode, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, CalendarClock, CircleCheck, Clock3, Download, FileText, LoaderCircle, QrCode, RefreshCw, X } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
 import { LegalLinks } from '@/components/LegalLinks'
 import { bookPlanChange, checkPlanPayment, startPlanPayment, type PlanBooking, type StartedPayment } from '@/app/actions/plan-payment'
@@ -91,7 +91,8 @@ export function PlanPayment({ planId, planName, onClose, reopenOnPaid = false }:
   // Paid: refresh the plan everywhere (or reopen the workspace).
   useEffect(() => {
     if (state !== 'paid' && state !== 'review') return
-    if (reopenOnPaid && state === 'paid') { const timer = setTimeout(() => router.replace('/'), 1_500); return () => clearTimeout(timer) }
+    // Reopening: the owner stays on the success screen to get the receipt, then presses Continue.
+    if (reopenOnPaid && state === 'paid') return
     router.refresh()
   }, [state, reopenOnPaid, router])
 
@@ -114,7 +115,7 @@ export function PlanPayment({ planId, planName, onClose, reopenOnPaid = false }:
   const expiredLocally = state === 'pending' && msLeft <= 0
   const clock = `${Math.floor(Math.max(msLeft, 0) / 60_000)}:${String(Math.floor(Math.max(msLeft, 0) / 1000) % 60).padStart(2, '0')}`
 
-  return <section ref={panel} aria-label={switching ? t(`Switch to ${planName}`, `ប្តូរទៅ ${planName}`) : t(`Pay for ${planName}`, `បង់ថ្លៃ ${planName}`)} className="grid gap-3 rounded-xl border border-(--bg-border) bg-(--bg-surface) p-4">
+  return <section ref={panel} aria-label={switching ? t(`Switch to ${planName}`, `ប្តូរទៅ ${planName}`) : t(`Pay for ${planName}`, `បង់ថ្លៃ ${planName}`)} className="grid gap-3 p-5 sm:p-6">
     <div className="flex items-start justify-between gap-3">
       <div>
         <p ref={heading} tabIndex={-1} className="flex items-center gap-2 rounded text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary)">
@@ -183,8 +184,14 @@ export function PlanPayment({ planId, planName, onClose, reopenOnPaid = false }:
       <a href={payment.qrImage} download={`KHQR-${payment.billNumber}.png`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-(--bg-border) px-4 text-sm font-semibold hover:border-(--primary) hover:text-(--primary)"><Download size={16} aria-hidden />{t('Save QR image', 'រក្សាទុករូប QR')}</a>
     </div>}
 
-    {state === 'paid' && <p role="status" className="flex items-start gap-2 rounded-xl bg-(--fresh-glow) p-4 text-sm font-semibold text-(--fresh)"><CircleCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
-      {reopenOnPaid ? t('Payment received. Opening your workspace…', 'បានទទួលការបង់ប្រាក់។ កំពុងបើកកន្លែងធ្វើការរបស់អ្នក…') : t('Payment received. Your plan is updated. Thank you!', 'បានទទួលការបង់ប្រាក់។ គម្រោងរបស់អ្នកត្រូវបានធ្វើបច្ចុប្បន្នភាព។ សូមអរគុណ!')}</p>}
+    {state === 'paid' && <div className="grid gap-3">
+      <p role="status" className="flex items-start gap-2 rounded-xl bg-(--fresh-glow) p-4 text-sm font-semibold text-(--fresh)"><CircleCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
+        {reopenOnPaid ? t('Payment received. Your shop is open. Thank you!', 'បានទទួលការបង់ប្រាក់។ ហាងរបស់អ្នកបានបើក។ សូមអរគុណ!') : t('Payment received. Your plan is updated. Thank you!', 'បានទទួលការបង់ប្រាក់។ គម្រោងរបស់អ្នកត្រូវបានធ្វើបច្ចុប្បន្នភាព។ សូមអរគុណ!')}</p>
+      <div className="flex flex-wrap gap-2">
+        {payment && <a href={`/receipt/${payment.paymentId}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-(--bg-border) px-4 text-sm font-semibold hover:border-(--primary) hover:text-(--primary)"><FileText size={16} aria-hidden />{t('Download receipt', 'ទាញយកបង្កាន់ដៃ')}<span className="sr-only">{t(' (opens in a new tab)', ' (បើកក្នុងផ្ទាំងថ្មី)')}</span></a>}
+        {reopenOnPaid && <button type="button" onClick={() => router.replace('/')} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-(--primary) px-4 text-sm font-semibold text-(--text-invert)">{t('Continue', 'បន្ត')}<ArrowRight size={16} aria-hidden /></button>}
+      </div>
+    </div>}
 
     {state === 'review' && <p role="status" className="flex items-start gap-2 rounded-xl bg-(--primary-glow) p-4 text-sm text-(--primary)"><CircleCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
       {t('Payment received. Your plan changed while you were paying, so our team will apply it for you shortly.', 'បានទទួលការបង់ប្រាក់។ គម្រោងរបស់អ្នកបានផ្លាស់ប្តូរពេលអ្នកកំពុងបង់ ដូច្នេះក្រុមរបស់យើងនឹងអនុវត្តវាឆាប់ៗ។')}</p>}

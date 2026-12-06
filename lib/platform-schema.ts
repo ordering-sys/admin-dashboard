@@ -1,7 +1,10 @@
 // Shared form descriptions contain no database credentials or server dependencies.
 import type { Bilingual } from '@/lib/i18n'
 
-export type FormField = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; required?: boolean; min?: number; max?: number }
+export type FormField = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; required?: boolean; min?: number; max?: number
+  /** One line of help under the field. */ hint?: Bilingual
+  /** Example text inside an empty field. */ placeholder?: Bilingual
+  /** Unit shown at the end of the field, e.g. "days". */ suffix?: Bilingual }
 export type FormState = { error?: string; success?: string }
 
 /** Display names for the stored option values (statuses, plan types, priorities). */

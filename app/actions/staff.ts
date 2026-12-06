@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import bcrypt from 'bcryptjs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getTenantActor } from '@/lib/tenant'
 import { getRestaurantPlan, planBlockMessage } from '@/lib/subscription'
@@ -63,4 +64,24 @@ export async function signOutMember(id: string): Promise<{ error?: string; succe
   if (error && revokeColumnMissing(error)) return { error: t('This isn’t available yet. Please contact support.', 'មុខងារនេះមិនទាន់អាចប្រើបានទេ។ សូមទាក់ទងផ្នែកជំនួយ។') }
   if (error || !data) return { error: t('Could not sign this person out. Please try again.', 'មិនអាចចាកចេញអ្នកនេះបានទេ។ សូមព្យាយាមម្តងទៀត។') }
   return { success: t('Signed out on all their devices. They can sign in again with their password.', 'បានចាកចេញពីគ្រប់ឧបករណ៍របស់ពួកគេ។ ពួកគេអាចចូលវិញដោយប្រើពាក្យសម្ងាត់។') }
+}
+
+/**
+ * The owner sets a new password for one of their cashiers or chefs who forgot theirs (there is no
+ * email reset). The new password replaces the old one at once, which also signs that person out on
+ * every device (lib/password-stamp.ts). The owner then tells them the new password in person or by
+ * a private message.
+ */
+export async function resetMemberPassword(id: string, password: string, confirm: string): Promise<{ error?: string; success?: string }> {
+  const t = await getT()
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { error: t('Only the owner can reset staff passwords.', 'មានតែម្ចាស់ទេដែលអាចកំណត់ពាក្យសម្ងាត់បុគ្គលិកឡើងវិញបាន។') }
+  if (typeof id !== 'string' || !uuid.test(id) || typeof password !== 'string' || typeof confirm !== 'string') return { error: t('Invalid staff member.', 'បុគ្គលិកមិនត្រឹមត្រូវ។') }
+  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) return { error: t('Use a password of 8 to 72 characters.', 'សូមប្រើពាក្យសម្ងាត់ពី 8 ដល់ 72 តួអក្សរ។') }
+  if (password !== confirm) return { error: t('The two passwords do not match.', 'ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។') }
+  const password_hash = await bcrypt.hash(password, 10)
+  const { data, error } = await createAdminClient().from('admin_users').update({ password_hash })
+    .eq('id', id).eq('restaurant_id', actor.restaurantId).in('role', ['cashier', 'chef']).select('id').maybeSingle()
+  if (error || !data) return { error: t('Could not change this password. Please try again.', 'មិនអាចប្តូរពាក្យសម្ងាត់នេះបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  return { success: t('Password changed. They are signed out everywhere; give them the new password privately.', 'បានប្តូរពាក្យសម្ងាត់។ ពួកគេត្រូវបានចាកចេញពីគ្រប់ទីកន្លែង។ សូមផ្តល់ពាក្យសម្ងាត់ថ្មីដល់ពួកគេដោយឯកជន។') }
 }

@@ -3,6 +3,7 @@
 import { Fragment, useState } from 'react'
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Download, GitCommitVertical, Table2, FilePlus2, History, Pencil, ScrollText, Search, Trash2, Users } from 'lucide-react'
 import { Select } from '@/components/Select'
+import { DatePicker } from '@/components/DatePicker'
 import { downloadText, toCsv } from '@/lib/csv'
 import { useI18n } from '@/components/LanguageProvider'
 import { Avatar, Badge, Chips, EmptyState, Metric, PageHeading, SearchBox, card, ghostButton, type Tone } from '@/components/platform/PlatformUi'
@@ -54,7 +55,6 @@ type ActionKind = 'all' | 'created' | 'updated' | 'deleted'
 /** created / updated / deleted, whatever spelling the entry used. */
 const actionKind = (action: string): Exclude<ActionKind, 'all'> =>
   action.startsWith('delete') ? 'deleted' : action.startsWith('creat') || action === 'insert' ? 'created' : 'updated'
-const dateField = 'min-h-11 w-full rounded-xl border border-(--bg-border) bg-(--bg-surface) px-3 text-sm transition focus:border-(--primary) focus:outline-none focus:ring-2 focus:ring-(--primary-glow)'
 const PAGE_SIZES = [10, 25, 50, 0] as const // 0 = show all
 
 export function PlatformAudit({ rows, today, weekStart, limit }: { rows: AuditRow[]; today: string; weekStart: string; limit: number }) {
@@ -142,12 +142,12 @@ export function PlatformAudit({ rows, today, weekStart, limit }: { rows: AuditRo
             <Select label={t('Action', 'សកម្មភាព')} value={kind} onChange={value => reset(() => setKind(value))}
               options={[{ value: 'all' as const, label: t('All actions', 'សកម្មភាពទាំងអស់') }, { value: 'created' as const, label: t('Created', 'បានបង្កើត') }, { value: 'updated' as const, label: t('Updated', 'បានកែ') }, { value: 'deleted' as const, label: t('Deleted', 'បានលុប') }]} />
           </div>
-          <label className="grid gap-1.5 text-xs font-semibold">{t('From', 'ពី')}
-            <input type="date" value={from} max={today} onChange={event => reset(() => setFrom(event.target.value))} className={dateField} />
-          </label>
-          <label className="grid gap-1.5 text-xs font-semibold">{t('To', 'ដល់')}
-            <input type="date" value={to} max={today} onChange={event => reset(() => setTo(event.target.value))} className={dateField} />
-          </label>
+          <div className="grid gap-1.5 text-xs font-semibold">{t('From', 'ពី')}
+            <DatePicker label={t('From', 'ពី')} value={from} placeholder={t('Any day', 'គ្រប់ថ្ងៃ')} onChange={value => reset(() => setFrom(value))} />
+          </div>
+          <div className="grid gap-1.5 text-xs font-semibold">{t('To', 'ដល់')}
+            <DatePicker label={t('To', 'ដល់')} value={to} placeholder={t('Today', 'ថ្ងៃនេះ')} onChange={value => reset(() => setTo(value))} />
+          </div>
         </div>
         {filtered && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-(--text-secondary)">
           <span role="status">{t(`${visible.length} of ${rows.length} events match`, `ព្រឹត្តិការណ៍ ${visible.length} ក្នុងចំណោម ${rows.length} ត្រូវគ្នា`)}</span>

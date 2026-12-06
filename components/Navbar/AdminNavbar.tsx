@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowUpRight, Menu, Moon, Sun } from 'lucide-react'
+import { AccentPicker } from '@/components/AccentPicker'
 import { useI18n } from '@/components/LanguageProvider'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 
@@ -28,6 +29,7 @@ export function AdminNavbar({ title, siteUrl, platform, theme, mobileOpen, onOpe
         </div>
         <div className="admin-topbar-actions">
           <LanguageSwitch />
+          <AccentPicker />
           <button className="admin-icon-button" onClick={event => onToggleTheme(event.currentTarget)} title={themeLabel}
             aria-label={themeLabel}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
           {!platform && siteUrl && <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="admin-site-link" aria-label={t('View shop website (opens in a new tab)', 'មើលគេហទំព័រហាង (បើកក្នុងផ្ទាំងថ្មី)')}>

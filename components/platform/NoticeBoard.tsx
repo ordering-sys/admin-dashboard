@@ -11,6 +11,7 @@ import { NOTICE_LIMITS, NOTICE_TONES, TONE_LABELS, isoToCambodiaInput, noticeSta
 import type { NoticeLoad } from '@/lib/platform-notices-server'
 import type { FormState } from '@/lib/platform-schema'
 import { formatCambodiaDateTime } from '@/lib/calendar'
+import { DateTimePicker } from '@/components/DateTimePicker'
 
 type Shop = { id: string; name: string; active: boolean }
 type Ask = ReturnType<typeof useConfirm>[0]
@@ -217,16 +218,16 @@ function NoticeEditor({ notice, ended, shops, shopsFailed, onClose }: { notice: 
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1.5 text-xs font-semibold">{t('Show from (Cambodia time)', 'បង្ហាញចាប់ពី (ម៉ោងកម្ពុជា)')}
-            <input name="starts_at" type="datetime-local" defaultValue={isoToCambodiaInput(notice?.startsAt ?? null)} className={field} />
+          <div className="grid gap-1.5 text-xs font-semibold">{t('Show from (Cambodia time)', 'បង្ហាញចាប់ពី (ម៉ោងកម្ពុជា)')}
+            <DateTimePicker name="starts_at" label={t('Show from', 'បង្ហាញចាប់ពី')} initial={isoToCambodiaInput(notice?.startsAt ?? null)} defaultTime="08:00" />
             <span className="font-normal text-(--text-secondary)">{t('Leave empty to show it now.', 'ទុកទទេ ដើម្បីបង្ហាញវាឥឡូវនេះ។')}</span>
-          </label>
-          <label className="grid gap-1.5 text-xs font-semibold">{t('Until (Cambodia time, optional)', 'រហូតដល់ (ម៉ោងកម្ពុជា ស្រេចចិត្ត)')}
-            <input name="ends_at" type="datetime-local" defaultValue={ended ? '' : isoToCambodiaInput(notice?.endsAt ?? null)} className={field} />
+          </div>
+          <div className="grid gap-1.5 text-xs font-semibold">{t('Until (Cambodia time, optional)', 'រហូតដល់ (ម៉ោងកម្ពុជា ស្រេចចិត្ត)')}
+            <DateTimePicker name="ends_at" label={t('Until', 'រហូតដល់')} initial={ended ? '' : isoToCambodiaInput(notice?.endsAt ?? null)} defaultTime="23:30" />
             <span className="font-normal text-(--text-secondary)">{ended
               ? t('It has ended. Saving shows it again: set a new end, or leave empty.', 'វាបានបញ្ចប់។ ការរក្សាទុកនឹងបង្ហាញវាម្តងទៀត៖ កំណត់ពេលបញ្ចប់ថ្មី ឬទុកទទេ។')
               : t('Leave empty to keep it until you end it.', 'ទុកទទេ ដើម្បីរក្សាវារហូតដល់អ្នកបញ្ចប់។')}</span>
-          </label>
+          </div>
         </div>
       </fieldset>
 

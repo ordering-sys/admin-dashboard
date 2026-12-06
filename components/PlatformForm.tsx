@@ -1,7 +1,6 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState } from 'react'
-import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { useConfirm } from '@/components/platform/PlatformUi'
 import { collectFieldErrors } from '@/lib/form-validation'
 import { optionLabel, type FormField, type FormState } from '@/lib/platform-schema'
@@ -9,14 +8,17 @@ import { useI18n } from '@/components/LanguageProvider'
 import { Select, type SelectOption } from '@/components/Select'
 import { DatePicker } from '@/components/DatePicker'
 import { PasswordInput } from '@/components/PasswordInput'
+import { notify } from '@/components/Toast'
 
 /** Lets password managers fill the current password and suggest a new one (HTML autocomplete keywords, not secrets). */
 // safe-anything:ignore secret.hardcoded-password
 const passwordAutocomplete = (name: string) => (name.startsWith('current_') ? 'current-password' : 'new-password')
 
-export function PlatformForm({ action, fields, values = {}, lookups = {}, label, disabled = false, tone = 'primary', confirmMessage }: {
+export function PlatformForm({ action, fields, values = {}, lookups = {}, label, disabled = false, tone = 'primary', confirmMessage, onSuccess }: {
   action: (state: FormState, data: FormData) => Promise<FormState>
   fields: FormField[]
+  /** Runs after a successful save, e.g. to close the dialog the form is in. */
+  onSuccess?: () => void
   values?: Record<string, string | number | boolean | null>
   lookups?: Record<string, { id: string; name: string }[]>
   label?: string
@@ -55,20 +57,21 @@ export function PlatformForm({ action, fields, values = {}, lookups = {}, label,
       message: confirmMessage, confirmLabel: label ?? t('Confirm', 'បញ្ជាក់'), tone: tone === 'danger' ? 'danger' : 'primary',
     }).then(ok => { if (ok) { confirmed.current = true; form.requestSubmit() } })
   }} className="grid gap-4">
-    <fieldset disabled={pending || disabled} className="grid gap-4 disabled:opacity-60">
-      {fields.map(field => offeringType === 'addon' && ['staff_limit', 'table_limit'].includes(field.name) ? <input key={field.name} type="hidden" name={field.name} value="1" /> : <label key={field.name} className="grid gap-1.5 text-xs font-semibold">{t(field.label)}
+    <fieldset disabled={pending || disabled} className="m-0 grid min-w-0 gap-5 border-0 p-0 disabled:opacity-60">
+      {fields.map(field => offeringType === 'addon' && ['staff_limit', 'table_limit'].includes(field.name) ? <input key={field.name} type="hidden" name={field.name} value="1" /> : <label key={field.name} className="grid min-w-0 gap-1.5 text-sm font-semibold">{t(field.label)}
         {field.type === 'select' ? <FormSelect name={field.name} label={t(field.label)}
           initial={lookups[field.name] ? String(values[field.name] ?? '') : String(values[field.name] ?? field.options?.[0] ?? '')}
           placeholder={t(`Choose ${field.label.en.toLowerCase()}`, `ជ្រើសរើស${field.label.km}`)}
           options={lookups[field.name] ? lookups[field.name].map(row => ({ value: row.id, label: row.name })) : (field.options ?? []).map(option => ({ value: option, label: t(optionLabel(option)) }))}
           onChange={field.name === 'offering_type' ? setOfferingType : undefined} /> : field.type === 'date' ? <FormDate name={field.name} label={t(field.label)} initial={String(values[field.name] ?? '')} /> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={String(values[field.name] ?? '')} required={field.required} maxLength={4000} rows={3} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} /> : field.type === 'password' ?
           <PasswordInput name={field.name} required={field.required} minLength={8} maxLength={72} autoComplete={passwordAutocomplete(field.name)} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} /> :
-          <input name={field.name} type={field.type ?? 'text'} defaultValue={String(values[field.name] ?? '')} required={field.required} min={field.min} max={field.max} step={['monthly_price', 'price'].includes(field.name) ? '0.01' : '1'} maxLength={field.type === 'number' ? undefined : 200} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} />}
+          <span className="relative block"><input name={field.name} type={field.type ?? 'text'} defaultValue={String(values[field.name] ?? '')} placeholder={field.placeholder ? t(field.placeholder) : undefined} required={field.required} min={field.min} max={field.max} step={['monthly_price', 'price'].includes(field.name) ? '0.01' : '1'} maxLength={field.type === 'number' ? undefined : 200} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} font-normal placeholder:text-(--text-secondary)/70 ${field.suffix ? 'pr-16' : ''} ${errors[field.name] ? 'border-(--danger)' : ''}`} />{field.suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm font-normal text-(--text-secondary)">{t(field.suffix)}</span>}</span>}
+        {field.hint && !errors[field.name] && <span className="text-xs font-normal leading-5 text-(--text-secondary)">{t(field.hint)}</span>}
         {errors[field.name] && <span role="alert" className="text-xs font-medium text-(--danger)">{errors[field.name]}</span>}
       </label>)}
-      <button className={`min-h-11 rounded-lg px-4 py-2 text-sm font-semibold text-(--text-invert) ${tone === 'danger' ? 'bg-(--danger)' : 'bg-(--primary)'}`}>{pending ? (tone === 'danger' ? t('Working…', 'កំពុងដំណើរការ…') : t('Saving…', 'កំពុងរក្សាទុក…')) : label ?? t('Save changes', 'រក្សាទុកការផ្លាស់ប្តូរ')}</button>
+      <button className={`mt-1 min-h-11 rounded-lg px-6 py-2 text-sm font-semibold transition-opacity hover:opacity-90 sm:min-w-44 sm:justify-self-start text-(--text-invert) ${tone === 'danger' ? 'bg-(--danger)' : 'bg-(--primary)'}`}>{pending ? (tone === 'danger' ? t('Working…', 'កំពុងដំណើរការ…') : t('Saving…', 'កំពុងរក្សាទុក…')) : label ?? t('Save changes', 'រក្សាទុកការផ្លាស់ប្តូរ')}</button>
     </fieldset>
-    <FormToast state={state} />
+    <FormToast state={state} onSuccess={onSuccess} />
     {confirmDialog}
   </form>
 }
@@ -89,27 +92,13 @@ function FormDate({ name, label, initial }: { name: string; label: string; initi
   return <DatePicker name={name} label={label} value={value} onChange={setValue} shortcuts />
 }
 
-/**
- * Shows the result of a save as a toast. It uses the popover top layer so it
- * stays visible above an open modal dialog, and closes itself after a few seconds.
- */
-function FormToast({ state }: { state: FormState }) {
-  const { t } = useI18n()
-  const ref = useRef<HTMLDivElement>(null)
+/** Shows the result of a save in the shared corner toast (components/Toast.tsx), above open dialogs. */
+function FormToast({ state, onSuccess }: { state: FormState; onSuccess?: () => void }) {
   useEffect(() => {
-    if (!state.error && !state.success) return
-    const el = ref.current
-    if (el && !el.matches(':popover-open')) el.showPopover?.()
-    const timer = window.setTimeout(() => { if (el?.matches(':popover-open')) el.hidePopover() }, state.error ? 7000 : 4000)
-    return () => window.clearTimeout(timer)
+    if (state.error) notify('error', state.error)
+    else if (state.success) { notify('success', state.success); onSuccess?.() }
+    // Only a new result should fire this, not a new onSuccess function on re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
-  const error = Boolean(state.error)
-  return <div ref={ref} popover="manual" role={error ? 'alert' : 'status'}
-    className={`fixed inset-auto bottom-6 left-1/2 m-0 w-[min(92%,420px)] -translate-x-1/2 rounded-xl border bg-(--bg-surface) p-0 text-(--text-primary) shadow-xl ${error ? 'border-(--danger)/40' : 'border-(--fresh)/40'}`}>
-    <div className="flex items-start gap-3 px-4 py-3">
-      <span className={`mt-0.5 shrink-0 ${error ? 'text-(--danger)' : 'text-(--fresh)'}`}>{error ? <CircleAlert size={18} aria-hidden /> : <CircleCheck size={18} aria-hidden />}</span>
-      <p className="min-w-0 flex-1 text-sm leading-5">{state.error ?? state.success}</p>
-      <button type="button" onClick={() => ref.current?.hidePopover()} aria-label={t('Dismiss', 'បិទ')} className="shrink-0 rounded-md p-0.5 text-(--text-secondary) hover:text-(--text-primary)"><X size={16} /></button>
-    </div>
-  </div>
+  return null
 }

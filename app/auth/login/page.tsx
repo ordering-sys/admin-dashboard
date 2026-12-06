@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { signIn } from "next-auth/react";
-import { AlertCircle, Coffee } from 'lucide-react';
+import { AlertCircle, LoaderCircle, LockKeyhole, Store } from 'lucide-react';
 import { useI18n } from "@/components/LanguageProvider";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { LegalLinks } from "@/components/LegalLinks";
@@ -109,13 +109,16 @@ export default function LoginPage() {
 
   return (
     <div className="admin-workspace admin-auth" data-theme="dark">
-      <div className="admin-auth-card bg-white p-8 rounded-lg shadow-xl w-full max-w-md">
-        <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
-        <div className="text-center mb-8">
-          <span className="admin-auth-logo"><Coffee size={30} /></span>
-          <span className="admin-eyebrow">{t('The Bean Haven · Staff workspace', 'The Bean Haven · កន្លែងធ្វើការបុគ្គលិក')}</span>
-          <h1 className="admin-auth-title">{t('Welcome back.', 'សូមស្វាគមន៍ការត្រឡប់មកវិញ។')}</h1>
-          <p className="text-gray-600 mt-2">{t('A fresh start for another good day.', 'ការចាប់ផ្តើមថ្មីសម្រាប់ថ្ងៃល្អមួយទៀត។')}</p>
+      <main className="admin-auth-card w-full max-w-md">
+        <div className="admin-auth-top">
+          <span className="admin-auth-brand"><span className="admin-auth-logo"><Store size={20} aria-hidden="true" /></span>{t('Ordering Platform', 'ប្រព័ន្ធកុម្ម៉ង់')}</span>
+          <LanguageSwitch />
+        </div>
+        <div className="admin-auth-heading">
+          <h1 className="admin-auth-title">{needCode ? t('One more step', 'ជំហានមួយទៀត') : t('Welcome back', 'សូមស្វាគមន៍ការត្រឡប់មកវិញ')}</h1>
+          <p className="admin-auth-subtitle">{needCode
+            ? t('Open your authenticator app and enter the 6-digit code.', 'បើកកម្មវិធីផ្ទៀងផ្ទាត់ ហើយបញ្ចូលលេខកូដ 6 ខ្ទង់។')
+            : t('Sign in to run your shop: orders, menu, tables and staff.', 'ចូលដើម្បីគ្រប់គ្រងហាងរបស់អ្នក៖ ការកុម្ម៉ង់ ម៉ឺនុយ តុ និងបុគ្គលិក។')}</p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="admin-auth-form flex flex-col gap-5">
@@ -125,7 +128,7 @@ export default function LoginPage() {
           {authError === 'TooManyAttempts' && <p className="admin-auth-reason">{t('Need to get in sooner? Ask the platform owner to unblock you.', 'ត្រូវការចូលលឿនជាងនេះ? សូមស្នើម្ចាស់ប្រព័ន្ធឱ្យដោះការរារាំងអ្នក។')}</p>}
           {authReason && <p className="admin-auth-reason"><strong>{t('Reason:', 'មូលហេតុ៖')}</strong> {authReason}</p>}</div></div>}
           <div className="admin-auth-field">
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="email" className="admin-auth-label">
               {t('Email', 'អ៊ីមែល')}
             </label>
             <input
@@ -149,15 +152,18 @@ export default function LoginPage() {
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.email ? ' is-invalid' : ''}`}
-              placeholder="admin@example.com"
+              placeholder="you@example.com"
             />
             {fieldErrors.email && <p id="email-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{t(MESSAGES[fieldErrors.email])}</p>}
           </div>
 
           <div className="admin-auth-field">
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-              {t('Password', 'ពាក្យសម្ងាត់')}
-            </label>
+            <div className="flex items-baseline justify-between gap-3">
+              <label htmlFor="password" className="admin-auth-label">
+                {t('Password', 'ពាក្យសម្ងាត់')}
+              </label>
+              <a href="/auth/forgot" className="admin-auth-forgot">{t('Forgot password?', 'ភ្លេចពាក្យសម្ងាត់?')}</a>
+            </div>
             <PasswordInput
               ref={passwordRef}
               id="password"
@@ -178,13 +184,12 @@ export default function LoginPage() {
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               className={`admin-auth-input w-full px-4 py-2 border rounded-lg${fieldErrors.password ? ' is-invalid' : ''}`}
-              placeholder="••••••••"
             />
             {fieldErrors.password && <p id="password-error" role="alert" className="admin-auth-error"><AlertCircle size={15} aria-hidden="true" />{t(MESSAGES[fieldErrors.password])}</p>}
           </div>
 
           {needCode && <div className="admin-auth-field">
-            <label htmlFor="code" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="code" className="admin-auth-label">
               {t('Authenticator or backup code', 'លេខកូដពីកម្មវិធីផ្ទៀងផ្ទាត់ ឬលេខកូដបម្រុង')}
             </label>
             <input
@@ -196,27 +201,26 @@ export default function LoginPage() {
               maxLength={12}
               value={code}
               onChange={(e) => { setCode(e.target.value); if (authError) setAuthError(''); }}
-              className="admin-auth-input w-full px-4 py-2 border rounded-lg tracking-widest"
-              placeholder="123456"
+              className="admin-auth-input w-full px-4 py-2 border rounded-lg text-center text-lg tracking-[0.4em] tabular-nums"
+              placeholder="000000"
             />
           </div>}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-amber-900 text-white py-3 rounded-lg hover:bg-amber-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="admin-auth-submit"
           >
-            {loading ? t('Signing in...', 'កំពុងចូល...') : t('Sign In', 'ចូល')}
+            {loading ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LockKeyhole size={17} aria-hidden="true" />}
+            {loading ? t('Signing in…', 'កំពុងចូល…') : needCode ? t('Verify and sign in', 'ផ្ទៀងផ្ទាត់ និងចូល') : t('Sign in', 'ចូល')}
           </button>
         </form>
 
-        <div className="mt-6 text-center">
-          <p className="text-gray-600">
-            {t('Ask an admin to create your account.', 'សូមស្នើអ្នកគ្រប់គ្រងឱ្យបង្កើតគណនីសម្រាប់អ្នក។')}
-          </p>
-          <LegalLinks variant="links" className="mt-3 text-sm text-gray-600" />
-        </div>
-      </div>
+        <footer className="admin-auth-footer">
+          <p>{t('No account yet? Your shop owner adds staff from Users.', 'មិនទាន់មានគណនី? ម្ចាស់ហាងបន្ថែមបុគ្គលិកពីទំព័រ អ្នកប្រើប្រាស់។')}</p>
+          <LegalLinks variant="links" />
+        </footer>
+      </main>
     </div>
   );
 }

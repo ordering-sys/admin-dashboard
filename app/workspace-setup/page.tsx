@@ -28,25 +28,29 @@ export default async function WorkspaceSetupPage() {
     // Owner of a shop whose plan ended: pay with KHQR to reopen. The last plan is marked current.
     const canPay = ended && user.role === 'admin' && !!user.restaurantId && onlinePaymentReady()
     let plans: Awaited<ReturnType<typeof getPlanChoices>> = []
+    // A new shop opened with "Owner pays first" has never paid: welcome them instead of "ended".
+    let firstPayment = false
     if (canPay && user.restaurantId) {
       await recheckOpenPayments(user.restaurantId)
       const { data: last } = await db.from('platform_subscriptions').select('plan_id').eq('restaurant_id', user.restaurantId).neq('status', 'cancelled').order('period_end', { ascending: false }).limit(1).maybeSingle()
       plans = await getPlanChoices(last?.plan_id ? String(last.plan_id) : null)
+      const { count } = await db.from('platform_payments').select('id', { count: 'exact', head: true }).eq('restaurant_id', user.restaurantId).eq('status', 'paid')
+      firstPayment = count === 0
     }
     return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">
       <div className="mb-4 flex justify-end"><LanguageSwitch /></div>
       <span className="admin-auth-logo"><CalendarX2 size={30} /></span>
-      <span className="admin-eyebrow">{t('Subscription', 'ការជាវ')}</span>
-      <h1 className="mt-4 text-3xl font-semibold">{ended ? t('Your subscription has ended.', 'ការជាវរបស់អ្នកបានផុតកំណត់។') : t('We couldn’t check your subscription.', 'យើងមិនអាចពិនិត្យការជាវរបស់អ្នកបានទេ។')}</h1>
+      <span className="admin-eyebrow">{firstPayment ? t('Step 1 of 3 · Pay for your plan', 'ជំហានទី ១ នៃ ៣ · បង់ថ្លៃគម្រោង') : t('Subscription', 'ការជាវ')}</span>
+      <h1 className="mt-4 text-3xl font-semibold">{firstPayment ? t('Welcome! Pay to open your shop.', 'សូមស្វាគមន៍! បង់ប្រាក់ដើម្បីបើកហាងរបស់អ្នក។') : ended ? t('Your subscription has ended.', 'ការជាវរបស់អ្នកបានផុតកំណត់។') : t('We couldn’t check your subscription.', 'យើងមិនអាចពិនិត្យការជាវរបស់អ្នកបានទេ។')}</h1>
       {restaurant.data?.name && <p className="mt-3 text-base font-semibold text-(--primary)">{restaurant.data.name}</p>}
-      <p className="mt-3 text-sm leading-7 text-(--text-secondary)">{ended
+      <p className="mt-3 text-sm leading-7 text-(--text-secondary)">{firstPayment ? t('Choose your plan and pay with any Bakong KHQR banking app. Your shop opens as soon as the payment arrives, and you get a receipt.', 'ជ្រើសគម្រោង ហើយបង់ដោយកម្មវិធីធនាគារ Bakong KHQR ណាមួយ។ ហាងរបស់អ្នកបើកភ្លាមៗពេលទទួលបានប្រាក់ ហើយអ្នកទទួលបានបង្កាន់ដៃ។') : ended
         ? t('Your workspace and table ordering are paused. Contact us to renew and everything opens again right away.', 'កន្លែងធ្វើការ និងការកុម្ម៉ង់តាមតុរបស់អ្នកត្រូវបានផ្អាក។ សូមទាក់ទងយើងដើម្បីបន្ត ហើយអ្វីៗនឹងបើកវិញភ្លាមៗ។')
         : t('Please try again in a moment. If this keeps happening, contact platform support.', 'សូមព្យាយាមម្តងទៀតបន្តិចទៀត។ ប្រសិនបើនៅតែកើតឡើង សូមទាក់ទងផ្នែកជំនួយប្រព័ន្ធ។')}</p>
-      {ended && <p className="my-6 flex items-start gap-3 rounded-xl border border-(--bg-border) p-5 text-sm leading-6"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-(--fresh)" />{t('Your menu, tables, orders, and staff accounts are kept safe. Nothing is deleted.', 'ម៉ឺនុយ តុ ការកុម្ម៉ង់ និងគណនីបុគ្គលិករបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាព។ គ្មានអ្វីត្រូវបានលុបទេ។')}</p>}
+      {ended && !firstPayment && <p className="my-6 flex items-start gap-3 rounded-xl border border-(--bg-border) p-5 text-sm leading-6"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-(--fresh)" />{t('Your menu, tables, orders, and staff accounts are kept safe. Nothing is deleted.', 'ម៉ឺនុយ តុ ការកុម្ម៉ង់ និងគណនីបុគ្គលិករបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាព។ គ្មានអ្វីត្រូវបានលុបទេ។')}</p>}
       {canPay && plans.length > 0 && <section aria-labelledby="renew-title" className="mb-6 grid gap-3">
-        <h2 id="renew-title" className="text-sm font-semibold">{t('Renew now with KHQR', 'បន្តឥឡូវនេះតាម KHQR')}</h2>
-        <p className="text-xs leading-5 text-(--text-secondary)">{t('Pay for a plan and your workspace opens again as soon as the payment arrives.', 'បង់ថ្លៃគម្រោង ហើយកន្លែងធ្វើការរបស់អ្នកនឹងបើកវិញភ្លាមៗពេលទទួលបានការបង់ប្រាក់។')}</p>
-        <PlanPicker plans={plans} canPay reopenOnPaid />
+        <h2 id="renew-title" className="text-sm font-semibold">{firstPayment ? t('Your plan', 'គម្រោងរបស់អ្នក') : t('Renew now with KHQR', 'បន្តឥឡូវនេះតាម KHQR')}</h2>
+        {!firstPayment && <p className="text-xs leading-5 text-(--text-secondary)">{t('Pay for a plan and your workspace opens again as soon as the payment arrives.', 'បង់ថ្លៃគម្រោង ហើយកន្លែងធ្វើការរបស់អ្នកនឹងបើកវិញភ្លាមៗពេលទទួលបានការបង់ប្រាក់។')}</p>}
+        <PlanPicker plans={plans} canPay reopenOnPaid firstPayment={firstPayment} />
       </section>}
       {canContactSupport && <a href={`mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(t('Subscription renewal', 'ការបន្តការជាវ'))}`} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-(--primary)"><Mail size={16} />{t('Contact us to renew', 'ទាក់ទងយើងដើម្បីបន្ត')}</a>}
       <Link href="/" className="mb-4 flex min-h-11 items-center justify-center rounded-lg bg-(--primary) px-4 py-3 text-sm font-semibold text-(--text-invert)">{t('Check again', 'ពិនិត្យម្តងទៀត')}</Link>

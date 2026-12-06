@@ -26,53 +26,53 @@ const HOUR = 3600
 export const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
   {
     key: 'login_email_device', group: 'sign_in', defaultLimit: 5, defaultWindow: 15 * MINUTE, min: 3, max: 50,
-    label: { en: 'Same email, same device or network', km: 'អ៊ីមែលដដែល ឧបករណ៍ ឬបណ្តាញដដែល' },
-    detail: { en: 'Wrong passwords for one account on one phone, computer or network. The only rule that can block someone on a device they’ve signed in on before, and only for their own mistakes.', km: 'ពាក្យសម្ងាត់ខុសសម្រាប់គណនីមួយនៅលើទូរស័ព្ទ កុំព្យូទ័រ ឬបណ្តាញមួយ។ ជាច្បាប់តែមួយគត់ដែលអាចរារាំងនរណាម្នាក់នៅលើឧបករណ៍ដែលពួកគេធ្លាប់ចូល ហើយមានតែកំហុសរបស់ពួកគេផ្ទាល់ប៉ុណ្ណោះ។' },
+    label: { en: 'One account on one device', km: 'គណនីមួយ លើឧបករណ៍មួយ' },
+    detail: { en: 'Wrong passwords for one account from one phone, computer or Wi-Fi. A person can only be blocked by their own mistakes.', km: 'ពាក្យសម្ងាត់ខុសសម្រាប់គណនីមួយ ពីទូរស័ព្ទ កុំព្យូទ័រ ឬ Wi-Fi មួយ។ មនុស្សម្នាក់អាចត្រូវរារាំងដោយសារកំហុសខ្លួនឯងប៉ុណ្ណោះ។' },
   },
   {
     key: 'login_email', group: 'sign_in', defaultLimit: 20, defaultWindow: HOUR, min: 5, max: 500,
-    label: { en: 'Same email, anywhere', km: 'អ៊ីមែលដដែល ពីកន្លែងណាក៏ដោយ' },
-    detail: { en: 'Stops many devices guessing one account’s password. Never blocks the owner on a phone, computer or network they’ve signed in on before.', km: 'រារាំងឧបករណ៍ច្រើនពីការទាយពាក្យសម្ងាត់គណនីមួយ។ មិនរារាំងម្ចាស់គណនីនៅលើទូរស័ព្ទ កុំព្យូទ័រ ឬបណ្តាញដែលពួកគេធ្លាប់ចូលទេ។' },
+    label: { en: 'One account, all devices', km: 'គណនីមួយ គ្រប់ឧបករណ៍' },
+    detail: { en: 'Stops many devices guessing one password. The real owner can still sign in on a device they’ve used before.', km: 'រារាំងឧបករណ៍ច្រើនពីការទាយពាក្យសម្ងាត់មួយ។ ម្ចាស់ពិតនៅតែអាចចូលបាន លើឧបករណ៍ដែលធ្លាប់ប្រើ។' },
   },
   {
     key: 'login_network', group: 'sign_in', defaultLimit: 30, defaultWindow: 15 * MINUTE, min: 10, max: 1000,
-    label: { en: 'Same network, any email', km: 'បណ្តាញដដែល អ៊ីមែលណាក៏ដោយ' },
-    detail: { en: 'Stops one network trying many accounts. Never blocks staff on a phone or computer they’ve signed in on before, or on a Wi-Fi they’ve used before.', km: 'រារាំងបណ្តាញមួយពីការសាកល្បងគណនីច្រើន។ មិនរារាំងបុគ្គលិកនៅលើទូរស័ព្ទ ឬកុំព្យូទ័រដែលពួកគេធ្លាប់ចូល ឬនៅលើ Wi-Fi ដែលពួកគេធ្លាប់ប្រើទេ។' },
+    label: { en: 'One network, all accounts', km: 'បណ្តាញមួយ គ្រប់គណនី' },
+    detail: { en: 'Stops one network trying many accounts. Staff on a device or Wi-Fi they’ve used before are never blocked.', km: 'រារាំងបណ្តាញមួយពីការសាកគណនីច្រើន។ បុគ្គលិកលើឧបករណ៍ ឬ Wi-Fi ដែលធ្លាប់ប្រើ មិនដែលត្រូវរារាំងទេ។' },
   },
   {
     key: 'guest_order_table', group: 'guest', defaultLimit: 6, defaultWindow: MINUTE, min: 2, max: 100,
-    label: { en: 'Orders from one table', km: 'ការកម្មង់ពីតុមួយ' },
-    detail: { en: 'Stops one table sending a flood of orders.', km: 'រារាំងតុមួយពីការផ្ញើការកម្មង់ច្រើនពេក។' },
+    label: { en: 'Orders from one table', km: 'ការកុម្ម៉ង់ពីតុមួយ' },
+    detail: { en: 'Stops one table sending too many orders.', km: 'រារាំងតុមួយពីការផ្ញើការកុម្ម៉ង់ច្រើនពេក។' },
   },
   {
     key: 'guest_order_network', group: 'guest', defaultLimit: 60, defaultWindow: MINUTE, min: 10, max: 1000,
-    label: { en: 'Orders from one network', km: 'ការកម្មង់ពីបណ្តាញមួយ' },
-    detail: { en: 'Every guest on the shop’s Wi-Fi counts together, so keep this high.', km: 'ភ្ញៀវទាំងអស់នៅលើ Wi-Fi របស់ហាងត្រូវបានរាប់រួមគ្នា ដូច្នេះសូមរក្សាវាឱ្យខ្ពស់។' },
+    label: { en: 'Orders from one Wi-Fi', km: 'ការកុម្ម៉ង់ពី Wi-Fi មួយ' },
+    detail: { en: 'All guests on the shop’s Wi-Fi count together, so keep it high.', km: 'ភ្ញៀវទាំងអស់លើ Wi-Fi ហាងរាប់រួមគ្នា ដូច្នេះទុកវាឱ្យខ្ពស់។' },
   },
   {
     key: 'guest_waiter_order', group: 'guest', defaultLimit: 2, defaultWindow: MINUTE, min: 1, max: 20,
-    label: { en: 'Waiter calls for one order', km: 'ការហៅអ្នករត់តុសម្រាប់ការកម្មង់មួយ' },
-    detail: { en: 'Stops repeated “call waiter” taps from one order.', km: 'រារាំងការចុច “ហៅអ្នករត់តុ” ម្តងហើយម្តងទៀតពីការកម្មង់មួយ។' },
+    label: { en: 'Waiter calls from one order', km: 'ការហៅបុគ្គលិកពីការកុម្ម៉ង់មួយ' },
+    detail: { en: 'Stops repeated “Call waiter” taps.', km: 'រារាំងការចុច “ហៅបុគ្គលិក” ម្តងហើយម្តងទៀត។' },
   },
   {
     key: 'guest_waiter_network', group: 'guest', defaultLimit: 40, defaultWindow: MINUTE, min: 10, max: 500,
-    label: { en: 'Waiter calls from one network', km: 'ការហៅអ្នករត់តុពីបណ្តាញមួយ' },
-    detail: { en: 'Every guest on the shop’s Wi-Fi counts together, so keep this high.', km: 'ភ្ញៀវទាំងអស់នៅលើ Wi-Fi របស់ហាងត្រូវបានរាប់រួមគ្នា ដូច្នេះសូមរក្សាវាឱ្យខ្ពស់។' },
+    label: { en: 'Waiter calls from one Wi-Fi', km: 'ការហៅបុគ្គលិកពី Wi-Fi មួយ' },
+    detail: { en: 'All guests on the shop’s Wi-Fi count together, so keep it high.', km: 'ភ្ញៀវទាំងអស់លើ Wi-Fi ហាងរាប់រួមគ្នា ដូច្នេះទុកវាឱ្យខ្ពស់។' },
   },
   {
     key: 'guest_table_check', group: 'guest', defaultLimit: 120, defaultWindow: MINUTE, min: 20, max: 1000,
-    label: { en: 'Table QR & Wi-Fi checks', km: 'ការពិនិត្យ QR តុ និង Wi-Fi' },
-    detail: { en: 'Stops guessing table codes or reading the Wi-Fi password. Counts every guest on one network together.', km: 'រារាំងការទាយលេខកូដតុ ឬការអានពាក្យសម្ងាត់ Wi-Fi។ រាប់ភ្ញៀវទាំងអស់នៅលើបណ្តាញមួយរួមគ្នា។' },
+    label: { en: 'Table QR scans', km: 'ការស្កេន QR តុ' },
+    detail: { en: 'Stops guessing table codes. All guests on one Wi-Fi count together.', km: 'រារាំងការទាយលេខកូដតុ។ ភ្ញៀវទាំងអស់លើ Wi-Fi មួយរាប់រួមគ្នា។' },
   },
   {
     key: 'guest_menu', group: 'guest', defaultLimit: 300, defaultWindow: MINUTE, min: 60, max: 5000,
-    label: { en: 'Menu loads', km: 'ការផ្ទុកម៉ឺនុយ' },
-    detail: { en: 'Stops bots copying the menu over and over. Counts every guest on one network together.', km: 'រារាំងបូតពីការចម្លងម៉ឺនុយម្តងហើយម្តងទៀត។ រាប់ភ្ញៀវទាំងអស់នៅលើបណ្តាញមួយរួមគ្នា។' },
+    label: { en: 'Menu loads', km: 'ការបើកម៉ឺនុយ' },
+    detail: { en: 'Stops bots copying the menu. All guests on one Wi-Fi count together.', km: 'រារាំងបូតពីការចម្លងម៉ឺនុយ។ ភ្ញៀវទាំងអស់លើ Wi-Fi មួយរាប់រួមគ្នា។' },
   },
   {
     key: 'guest_tracking', group: 'guest', defaultLimit: 1200, defaultWindow: MINUTE, min: 240, max: 10000,
-    label: { en: 'Order tracking checks', km: 'ការពិនិត្យតាមដានការកម្មង់' },
-    detail: { en: 'Each guest’s tracking page checks about 12 times a minute, so 1,200 covers about 100 guests on one Wi-Fi.', km: 'ទំព័រតាមដានរបស់ភ្ញៀវម្នាក់ៗពិនិត្យប្រហែល 12 ដងក្នុងមួយនាទី ដូច្នេះ 1,200 គ្របដណ្តប់ភ្ញៀវប្រហែល 100 នាក់នៅលើ Wi-Fi មួយ។' },
+    label: { en: 'Order tracking', km: 'ការតាមដានការកុម្ម៉ង់' },
+    detail: { en: 'Each tracking page checks about 12 times a minute, so 1,200 is enough for about 100 guests on one Wi-Fi.', km: 'ទំព័រតាមដាននីមួយៗពិនិត្យប្រហែល 12 ដងក្នុងមួយនាទី ដូច្នេះ 1,200 គ្រប់គ្រាន់សម្រាប់ភ្ញៀវប្រហែល 100 នាក់លើ Wi-Fi មួយ។' },
   },
 ]
 

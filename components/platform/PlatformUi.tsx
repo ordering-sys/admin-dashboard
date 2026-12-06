@@ -1,5 +1,6 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { AlertTriangle, Search, X } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
@@ -16,6 +17,8 @@ const toneSoft: Record<Tone, string> = {
   primary: 'bg-(--primary-glow) text-(--primary)', ok: 'bg-(--fresh-glow) text-(--fresh)', warn: 'bg-(--primary-glow) text-(--primary)',
   danger: 'bg-(--danger)/10 text-(--danger)', muted: 'bg-(--bg-elevated) text-(--text-secondary)', info: 'bg-(--info)/10 text-(--info)',
 }
+/** The colour each tone tints a stat card with (.admin-stat-card in globals.css). */
+const toneColor: Record<Tone, string> = { primary: 'var(--primary)', ok: 'var(--fresh)', warn: 'var(--primary)', danger: 'var(--danger)', muted: 'var(--text-secondary)', info: 'var(--info)' }
 export const toneBar: Record<Tone, string> = { primary: 'bg-(--primary)', ok: 'bg-(--fresh)', warn: 'bg-(--primary)', danger: 'bg-(--danger)', muted: 'bg-(--bg-border)', info: 'bg-(--info)' }
 
 export function PageHeading({ title, description, icon: IconCmp, action }: { title: string; description: string; icon: Icon; action?: ReactNode }) {
@@ -42,12 +45,13 @@ export function Metric({ label, value, hint, icon: IconCmp, tone = 'primary', pr
       <span className="mt-1.5 block text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-3xl">{value}</span>
       {hint && <span className="mt-1 block truncate text-[11px] text-(--text-secondary)">{hint}</span>}
     </span>
-    <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneSoft[tone]}`}><IconCmp size={19} aria-hidden /></span>
+    <span className="admin-stat-icon grid size-10 shrink-0 place-items-center rounded-xl"><IconCmp size={19} aria-hidden /></span>
   </>
-  const cls = `${card} flex min-h-11 items-start justify-between gap-3 p-4 text-left sm:p-5`
+  const toneStyle = { '--tone': toneColor[tone] } as CSSProperties
+  const cls = `${card} admin-stat-card flex min-h-11 items-start justify-between gap-3 p-4 text-left sm:p-5`
   return onClick
-    ? <button type="button" onClick={onClick} aria-pressed={pressed} className={`${cls} transition hover:-translate-y-0.5 hover:border-(--primary) motion-reduce:transform-none ${pressed ? 'border-(--primary) ring-2 ring-(--primary-glow)' : ''}`}>{body}</button>
-    : <div className={cls}>{body}</div>
+    ? <button type="button" onClick={onClick} aria-pressed={pressed} style={toneStyle} className={`${cls} transition hover:-translate-y-0.5 hover:border-(--primary)! motion-reduce:transform-none ${pressed ? 'border-(--primary)! ring-2 ring-(--primary-glow)' : ''}`}>{body}</button>
+    : <div className={cls} style={toneStyle}>{body}</div>
 }
 
 export function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {

@@ -34,7 +34,7 @@ export function platformToday() {
 export const usableSubscriptionStatuses = ['trial', 'active']
 
 export type PlatformRow ={ id: string; [key: string]: string | number | boolean | null }
-export type Field = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; source?: 'clients' | 'plans'; required?: boolean; min?: number; max?: number; maxLength?: number }
+export type Field = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; source?: 'clients' | 'plans'; required?: boolean; min?: number; max?: number; maxLength?: number; hint?: Bilingual; placeholder?: Bilingual; suffix?: Bilingual }
 export const platformSections = {
   clients: {
     table: 'platform_restaurants', title: { en: 'Clients & restaurants', km: 'អតិថិជន និងភោជនីយដ្ឋាន' }, description: { en: 'Register restaurants and manage their platform access.', km: 'ចុះឈ្មោះភោជនីយដ្ឋាន និងគ្រប់គ្រងសិទ្ធិចូលប្រើប្រព័ន្ធ។' },
@@ -86,10 +86,10 @@ export const platformSections = {
   settings: {
     table: 'platform_settings', title: { en: 'System settings', km: 'ការកំណត់ប្រព័ន្ធ' }, description: { en: 'Manage platform identity and onboarding defaults. Changes apply to the platform workspace.', km: 'គ្រប់គ្រងអត្តសញ្ញាណប្រព័ន្ធ និងតម្លៃលំនាំដើមនៃការចុះឈ្មោះ។ ការផ្លាស់ប្តូរអនុវត្តចំពោះកន្លែងធ្វើការប្រព័ន្ធ។' },
     fields: [
-      { name: 'name', label: { en: 'Platform name', km: 'ឈ្មោះប្រព័ន្ធ' }, required: true },
-      { name: 'support_email', label: { en: 'Public support & subscription email', km: 'អ៊ីមែលជំនួយ និងការជាវសាធារណៈ' }, type: 'email', required: true },
-      { name: 'trial_days', label: { en: 'Default trial days', km: 'ចំនួនថ្ងៃសាកល្បងលំនាំដើម' }, type: 'number', min: 0, max: 365, required: true },
-      { name: 'onboarding', label: { en: 'Client onboarding', km: 'ការចុះឈ្មោះអតិថិជន' }, type: 'select', options: ['open', 'paused'] },
+      { name: 'name', label: { en: 'Platform name', km: 'ឈ្មោះប្រព័ន្ធ' }, required: true, placeholder: { en: 'e.g. Phnom Penh Ordering', km: 'ឧ. Phnom Penh Ordering' }, hint: { en: 'Shown to shop owners and on the public Plans page.', km: 'បង្ហាញដល់ម្ចាស់ហាង និងលើទំព័រគម្រោងសាធារណៈ។' } },
+      { name: 'support_email', label: { en: 'Public support & subscription email', km: 'អ៊ីមែលជំនួយ និងការជាវសាធារណៈ' }, type: 'email', required: true, placeholder: { en: 'support@yourdomain.com', km: 'support@yourdomain.com' }, hint: { en: 'Visitors email this address to subscribe. Use an inbox someone checks every day.', km: 'អ្នកទស្សនាផ្ញើអ៊ីមែលទៅអាសយដ្ឋាននេះដើម្បីជាវ។ សូមប្រើប្រអប់សំបុត្រដែលមាននរណាម្នាក់ពិនិត្យរាល់ថ្ងៃ។' } },
+      { name: 'trial_days', label: { en: 'Default trial days', km: 'ចំនួនថ្ងៃសាកល្បងលំនាំដើម' }, type: 'number', min: 0, max: 365, required: true, suffix: { en: 'days', km: 'ថ្ងៃ' }, hint: { en: 'Free days a new shop gets before its first payment. 0 means no trial.', km: 'ចំនួនថ្ងៃឥតគិតថ្លៃសម្រាប់ហាងថ្មី មុនការបង់ប្រាក់ដំបូង។ 0 មានន័យថាគ្មានការសាកល្បង។' } },
+      { name: 'onboarding', label: { en: 'Client onboarding', km: 'ការចុះឈ្មោះអតិថិជន' }, type: 'select', options: ['open', 'paused'], hint: { en: 'Open shows the enquiry button on the Plans page. Paused hides it.', km: 'បើក បង្ហាញប៊ូតុងសាកសួរលើទំព័រគម្រោង។ ផ្អាក លាក់វា។' } },
     ],
   },
 } satisfies Record<string, { table: string; title: Bilingual; description: Bilingual; fields: Field[] }>

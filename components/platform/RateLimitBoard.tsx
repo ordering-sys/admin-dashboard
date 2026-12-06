@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Circle, Globe, KeyRound, Loader2, LockOpen, RotateCcw, ShieldAlert, ShieldCheck, SlidersHorizontal, UserRoundX, Wifi } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Circle, Globe, KeyRound, Loader2, LockOpen, RotateCcw, ShieldAlert, ShieldCheck, SlidersHorizontal, UserRoundX, Wifi } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
 import { notify } from '@/components/Toast'
+import { Select } from '@/components/Select'
 import { Avatar, Badge, Metric, PageHeading, card, ghostButton, primaryButton, useConfirm } from '@/components/platform/PlatformUi'
 import { clearSignInBlocks, resetRateLimit, saveRateLimit, unblockAccount, unblockEmail, unblockNetwork } from '@/app/platform/rate-limit-actions'
 import { RATE_LIMIT_RULES, WINDOW_CHOICES, rateLimitProblem, windowLabel, type RateLimitGroup, type RateLimitRule } from '@/lib/rate-limit-rules'
@@ -32,7 +33,7 @@ export function RateLimitBoard({ settings, settingsStatus, blocks, now }: {
   return <div className="grid gap-6">
     {confirmDialog}
     <PageHeading icon={ShieldCheck} title={t('Rate limits', 'ដែនកំណត់សំណើ')}
-      description={t('Choose how many tries people get before they must wait. Sign-in limits protect every account from password guessing. Guest limits protect each shop’s website from bots.', 'ជ្រើសរើសចំនួនដងដែលមនុស្សអាចសាកល្បង មុនពេលត្រូវរង់ចាំ។ ដែនកំណត់ការចូលការពារគណនីទាំងអស់ពីការទាយពាក្យសម្ងាត់។ ដែនកំណត់ភ្ញៀវការពារគេហទំព័ររបស់ហាងនីមួយៗពីបូត។')} />
+      description={t('How many tries people get before they must wait. The defaults are safe; most shops never need to change them.', 'ចំនួនដងដែលមនុស្សអាចសាក មុនពេលត្រូវរង់ចាំ។ តម្លៃលំនាំដើមមានសុវត្ថិភាព ហាងភាគច្រើនមិនចាំបាច់ប្តូរទេ។')} />
 
     {(settingsStatus === 'unavailable' || blocks.status === 'unavailable') && <section role="alert" className={`${card} flex flex-wrap items-center justify-between gap-3 border-(--danger)/40 p-4 sm:px-6`}>
       <div className="min-w-0">
@@ -77,8 +78,8 @@ export function RateLimitBoard({ settings, settingsStatus, blocks, now }: {
       <UnblockEmailForm disabled={!countersReady} />
     </section>
 
-    <RuleGroup group="sign_in" icon={KeyRound} title={t('Admin sign-in', 'ការចូលផ្ទាំងគ្រប់គ្រង')} subtitle={t('Super admin, shop admins and staff. Only wrong passwords count. On a phone, computer or Wi-Fi they’ve signed in on before, people can only be blocked by their own mistakes.', 'អ្នកគ្រប់គ្រងកំពូល អ្នកគ្រប់គ្រងហាង និងបុគ្គលិក។ មានតែពាក្យសម្ងាត់ខុសទេដែលត្រូវបានរាប់។ នៅលើទូរស័ព្ទ កុំព្យូទ័រ ឬ Wi-Fi ដែលពួកគេធ្លាប់ចូល មនុស្សអាចត្រូវបានរារាំងដោយកំហុសរបស់ពួកគេផ្ទាល់ប៉ុណ្ណោះ។')} settings={settings} disabled={!settingsReady} ask={ask} />
-    <RuleGroup group="guest" icon={Globe} title={t('Guest website', 'គេហទំព័រភ្ញៀវ')} subtitle={t('What guests can do from a shop’s QR website. A network is usually the shop’s Wi-Fi.', 'អ្វីដែលភ្ញៀវអាចធ្វើពីគេហទំព័រ QR របស់ហាង។ បណ្តាញជាធម្មតាគឺ Wi-Fi របស់ហាង។')} settings={settings} disabled={!settingsReady} ask={ask} />
+    <RuleGroup group="sign_in" icon={KeyRound} title={t('Admin sign-in', 'ការចូលផ្ទាំងគ្រប់គ្រង')} subtitle={t('For you, shop owners and staff. Only wrong passwords count.', 'សម្រាប់អ្នក ម្ចាស់ហាង និងបុគ្គលិក។ រាប់តែពាក្យសម្ងាត់ខុសប៉ុណ្ណោះ។')} settings={settings} disabled={!settingsReady} ask={ask} />
+    <RuleGroup group="guest" icon={Globe} title={t('Guest website', 'គេហទំព័រភ្ញៀវ')} subtitle={t('Protects each shop’s QR website from bots. Rarely needs changing.', 'ការពារគេហទំព័រ QR របស់ហាងនីមួយៗពីបូត។ កម្រត្រូវការប្តូរ។')} settings={settings} disabled={!settingsReady} ask={ask} collapsible />
   </div>
 }
 
@@ -207,16 +208,26 @@ function UnblockEmailForm({ disabled }: { disabled: boolean }) {
   </form>
 }
 
-function RuleGroup({ group, icon: Icon, title, subtitle, settings, disabled, ask }: {
+function RuleGroup({ group, icon: Icon, title, subtitle, settings, disabled, ask, collapsible = false }: {
   group: RateLimitGroup; icon: typeof Globe; title: string; subtitle: string; settings: Record<string, RateLimitSetting>; disabled: boolean; ask: Ask
+  /** Folded until opened; the header still says whether everything is on. */
+  collapsible?: boolean
 }) {
-  return <section className={`${card} overflow-hidden`} aria-labelledby={`rules-${group}`}>
-    <div className="flex items-center gap-3 border-b border-(--bg-border) px-4 py-4 sm:px-6">
-      <span className="grid size-9 place-items-center rounded-xl bg-(--primary-glow) text-(--primary)"><Icon size={17} aria-hidden /></span>
-      <div><h2 id={`rules-${group}`} className="text-base font-semibold">{title}</h2><p className="text-xs text-(--text-secondary)">{subtitle}</p></div>
-    </div>
-    <ul>{RATE_LIMIT_RULES.filter(rule => rule.group === group).map(rule => <RuleRow key={rule.key} rule={rule} saved={settings[rule.key]} disabled={disabled} ask={ask} />)}</ul>
-  </section>
+  const { t } = useI18n()
+  const rules = RATE_LIMIT_RULES.filter(rule => rule.group === group)
+  const off = rules.filter(rule => !settings[rule.key]?.enabled).length
+  const changed = rules.filter(rule => settings[rule.key]?.custom).length
+  const status = off ? t(`${off} off`, `បិទ ${off}`) : changed ? t(`All on · ${changed} changed`, `បើកទាំងអស់ · បានប្តូរ ${changed}`) : t('All on · defaults', 'បើកទាំងអស់ · លំនាំដើម')
+  const header = <div className="flex items-center gap-3 px-4 py-4 sm:px-6">
+    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--primary-glow) text-(--primary)"><Icon size={17} aria-hidden /></span>
+    <div className="min-w-0 flex-1"><h2 id={`rules-${group}`} className="text-base font-semibold">{title}</h2><p className="text-xs text-(--text-secondary)">{subtitle}</p></div>
+    <Badge tone={off ? 'warn' : 'ok'}>{status}</Badge>
+    {collapsible && <ChevronDown size={18} aria-hidden className="shrink-0 text-(--text-secondary) transition-transform group-open:rotate-180 motion-reduce:transition-none" />}
+  </div>
+  const list = <ul className="border-t border-(--bg-border)">{rules.map(rule => <RuleRow key={rule.key} rule={rule} saved={settings[rule.key]} disabled={disabled} ask={ask} />)}</ul>
+  return collapsible
+    ? <details className={`${card} group overflow-hidden`} aria-labelledby={`rules-${group}`}><summary className="cursor-pointer list-none hover:bg-(--bg-hover) [&::-webkit-details-marker]:hidden">{header}</summary>{list}</details>
+    : <section className={`${card} overflow-hidden`} aria-labelledby={`rules-${group}`}>{header}{list}</section>
 }
 
 function RuleRow({ rule, saved, disabled, ask }: { rule: RateLimitRule; saved: RateLimitSetting; disabled: boolean; ask: Ask }) {
@@ -252,7 +263,7 @@ function RuleRow({ rule, saved, disabled, ask }: { rule: RateLimitRule; saved: R
         {saved.custom && saved.enabled && <Badge tone="info">{t('Changed', 'បានប្តូរ')}</Badge>}
       </p>
       <p className="mt-1 text-sm leading-6 text-(--text-secondary)">{t(rule.detail)}</p>
-      <p className="mt-1 text-xs text-(--text-secondary)">{fallback}</p>
+      {saved.custom && <p className="mt-1 text-xs text-(--text-secondary)">{fallback}</p>}
     </div>
 
     <div className="grid gap-2 xl:justify-items-end">
@@ -262,11 +273,10 @@ function RuleRow({ rule, saved, disabled, ask }: { rule: RateLimitRule; saved: R
           disabled={disabled || pending || !enabled} aria-label={t(`Tries allowed: ${rule.label.en}`, `ចំនួនដងដែលអនុញ្ញាត៖ ${rule.label.km}`)}
           aria-invalid={Boolean(problem)} aria-describedby={problem ? errorId : undefined}
           className={`${field} w-24 text-right tabular-nums ${problem ? 'border-(--danger)' : ''}`} />
-        <span className="text-(--text-secondary)">{t('tries per', 'ដងក្នុង')}</span>
-        <select value={windowSeconds} onChange={event => setWindowSeconds(Number(event.target.value))} disabled={disabled || pending || !enabled}
-          aria-label={t(`Time window: ${rule.label.en}`, `រយៈពេល៖ ${rule.label.km}`)} className={field}>
-          {WINDOW_CHOICES.map(seconds => <option key={seconds} value={seconds}>{t(windowLabel(seconds))}</option>)}
-        </select>
+        <span className="text-(--text-secondary)">{t('every', 'ក្នុងរយៈ')}</span>
+        <div className="w-36"><Select value={windowSeconds} onChange={setWindowSeconds} disabled={disabled || pending || !enabled} align="right"
+          label={t(`Time window: ${rule.label.en}`, `រយៈពេល៖ ${rule.label.km}`)}
+          options={WINDOW_CHOICES.map(seconds => ({ value: seconds, label: t(windowLabel(seconds)) }))} /></div>
         <Switch on={enabled} onChange={setEnabled} disabled={disabled || pending} label={t(`${rule.label.en} limit`, `ដែនកំណត់ ${rule.label.km}`)} />
       </div>
       {problem && <p id={errorId} role="alert" className="text-xs text-(--danger)">{t(problem)}</p>}

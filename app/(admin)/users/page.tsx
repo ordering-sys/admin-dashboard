@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { redirect } from 'next/navigation'
 import { Users, ShieldCheck, WalletCards, ChefHat } from 'lucide-react'
 import { requireRestaurantUser } from '@/lib/current-user'
@@ -42,9 +43,9 @@ export default async function UsersPage() {
       </header>
 
       <dl className="grid grid-cols-3 gap-3">
-        {([{ role: 'admin', icon: ShieldCheck }, { role: 'cashier', icon: WalletCards }, { role: 'chef', icon: ChefHat }] as const).map(({ role, icon: Icon }) => (
-          <div key={role} className="relative rounded-2xl border border-(--bg-border) bg-(--bg-card) p-4 sm:p-5">
-            <span className="absolute right-4 top-4 hidden size-10 place-items-center rounded-xl bg-(--primary-glow) text-(--primary) sm:grid"><Icon size={19} aria-hidden="true" /></span><dt className="text-xs font-medium text-(--text-secondary)">{role === 'admin' ? t('Admins', 'អ្នកគ្រប់គ្រង') : role === 'chef' ? t('Chefs', 'ចុងភៅ') : t('Cashiers', 'អ្នកគិតលុយ')}</dt>
+        {([{ role: 'admin', icon: ShieldCheck, tone: 'var(--primary)' }, { role: 'cashier', icon: WalletCards, tone: 'var(--fresh)' }, { role: 'chef', icon: ChefHat, tone: 'var(--info)' }] as const).map(({ role, icon: Icon, tone }) => (
+          <div key={role} className="admin-stat-card rounded-2xl border border-(--bg-border) bg-(--bg-card) p-4 sm:p-5" style={{ '--tone': tone } as CSSProperties}>
+            <span className="admin-stat-icon absolute right-4 top-4 hidden size-10 place-items-center rounded-xl sm:grid"><Icon size={19} aria-hidden="true" /></span><dt className="text-xs font-medium text-(--text-secondary)">{role === 'admin' ? t('Admins', 'អ្នកគ្រប់គ្រង') : role === 'chef' ? t('Chefs', 'ចុងភៅ') : t('Cashiers', 'អ្នកគិតលុយ')}</dt>
             <dd className="mt-2 text-2xl font-semibold tabular-nums">{error ? '—' : users?.filter(user => normalizeRole(user.role) === role).length ?? 0}</dd>
           </div>
         ))}

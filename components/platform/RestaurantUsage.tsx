@@ -9,6 +9,7 @@ import { removeRestaurantExtras, saveRestaurantExtras } from '@/app/platform/ext
 import { EXTRA_LIMITS, type ExtrasStatus, type RestaurantExtras } from '@/lib/restaurant-extras'
 import type { FormState } from '@/lib/platform-schema'
 import { Select } from '@/components/Select'
+import { DatePicker } from '@/components/DatePicker'
 import { useConfirm } from '@/components/platform/PlatformUi'
 import { useI18n } from '@/components/LanguageProvider'
 
@@ -273,10 +274,10 @@ function ExtrasCard({ restaurantId, usage, hasPlan }: { restaurantId: string; us
         <label className="grid gap-1.5 text-xs font-semibold">{t('Extra staff places', 'កន្លែងបុគ្គលិកបន្ថែម')}
           <input name="extra_staff" type="number" inputMode="numeric" min={0} max={EXTRA_LIMITS.staff} step={1} defaultValue={extras?.staff ?? 0} className={inputClass} />
         </label>
-        <label className="grid gap-1.5 text-xs font-semibold">{t('Last day (optional)', 'ថ្ងៃចុងក្រោយ (ស្រេចចិត្ត)')}
-          <input name="expires_on" type="date" defaultValue={extras?.active ? extras.expiresOn ?? '' : ''} className={inputClass} />
+        <div className="grid gap-1.5 text-xs font-semibold">{t('Last day (optional)', 'ថ្ងៃចុងក្រោយ (ស្រេចចិត្ត)')}
+          <ExpiryDate initial={extras?.active ? extras.expiresOn ?? '' : ''} label={t('Last day', 'ថ្ងៃចុងក្រោយ')} placeholder={t('No end date', 'គ្មានថ្ងៃបញ្ចប់')} />
           <span className="font-normal text-(--text-secondary)">{t('Leave empty to keep them until you remove them.', 'ទុកទទេ ដើម្បីរក្សាទុករហូតដល់អ្នកដកចេញ។')}</span>
-        </label>
+        </div>
         <label className="grid content-start gap-1.5 text-xs font-semibold">{t('Reason', 'មូលហេតុ')}
           <input name="reason" required maxLength={200} defaultValue={extras?.reason ?? ''} placeholder={t('e.g. Festival month, paid $10 extra', 'ឧ. ខែបុណ្យ បង់បន្ថែម $10')} className={inputClass} />
         </label>
@@ -292,4 +293,10 @@ function ExtrasCard({ restaurantId, usage, hasPlan }: { restaurantId: string; us
     {!editing && (message.error || message.success) && <p role={message.error ? 'alert' : 'status'} className={`border-t border-(--bg-border) px-4 py-3 text-sm ${message.error ? 'text-(--danger)' : 'text-(--fresh)'}`}>{message.error ?? message.success}</p>}
     {confirmDialog}
   </section>
+}
+
+/** The extras' optional last day, posted as expires_on ("" = no end). */
+function ExpiryDate({ initial, label, placeholder }: { initial: string; label: string; placeholder: string }) {
+  const [value, setValue] = useState(initial)
+  return <DatePicker name="expires_on" label={label} placeholder={placeholder} value={value} onChange={setValue} shortcuts />
 }

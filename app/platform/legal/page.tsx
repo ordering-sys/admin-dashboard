@@ -33,16 +33,18 @@ export default async function PlatformLegalPage({ searchParams }: { searchParams
     { kind: 'privacy', label: t('Privacy Policy', 'គោលការណ៍ឯកជនភាព') },
   ]
 
-  return <div className="mx-auto grid max-w-5xl gap-6 text-(--text-primary)">
+  return <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 text-(--text-primary)">
     <header>
       <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><FileText size={26} className="text-(--primary)" aria-hidden />{t('Legal pages', 'ទំព័រច្បាប់')}</h1>
       <p className="mt-2 text-sm text-(--text-secondary)">{t('Edit the Terms & Conditions and the Privacy Policy on the public website. Each publish becomes a new version with its date; older versions stay in the history.', 'កែលក្ខខណ្ឌប្រើប្រាស់ និងគោលការណ៍ឯកជនភាព នៅលើគេហទំព័រសាធារណៈ។ ការផ្សព្វផ្សាយនីមួយៗក្លាយជាកំណែថ្មី ដោយមានកាលបរិច្ឆេទ ហើយកំណែចាស់ៗនៅតែមានក្នុងប្រវត្តិ។')}</p>
     </header>
 
-    <nav aria-label={t('Legal pages', 'ទំព័រច្បាប់')} className="flex flex-wrap items-center gap-2">
-      {tabs.map(tab => <Link key={tab.kind} href={`/platform/legal?doc=${tab.kind}`} aria-current={tab.kind === kind ? 'page' : undefined}
-        className={`inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold ${tab.kind === kind ? 'bg-(--primary) text-(--text-invert)' : 'border border-(--bg-border) bg-(--bg-card) hover:border-(--primary) hover:text-(--primary)'}`}>{tab.label}</Link>)}
-      {liveUrl && <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-(--primary)">{t('View on website', 'មើលនៅលើគេហទំព័រ')}<ExternalLink size={15} aria-hidden /><span className="sr-only">{t(' (opens in a new tab)', ' (បើកក្នុងផ្ទាំងថ្មី)')}</span></a>}
+    <nav aria-label={t('Legal pages', 'ទំព័រច្បាប់')} className="flex flex-wrap items-center gap-3">
+      <div className="grid w-full grid-cols-2 rounded-xl border border-(--bg-border) bg-(--bg-card) p-1 sm:inline-grid sm:w-auto">
+        {tabs.map(tab => <Link key={tab.kind} href={`/platform/legal?doc=${tab.kind}`} aria-current={tab.kind === kind ? 'page' : undefined}
+          className={`inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-center text-sm sm:px-4 font-semibold transition-colors ${tab.kind === kind ? 'bg-(--primary) text-(--text-invert) shadow-sm' : 'text-(--text-secondary) hover:text-(--text-primary)'}`}>{tab.label}</Link>)}
+      </div>
+      {liveUrl && <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 sm:ml-auto items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-(--primary) hover:bg-(--bg-hover)">{t('View on website', 'មើលនៅលើគេហទំព័រ')}<ExternalLink size={15} aria-hidden /><span className="sr-only">{t(' (opens in a new tab)', ' (បើកក្នុងផ្ទាំងថ្មី)')}</span></a>}
     </nav>
 
     {error ? <p role="alert" className="rounded-2xl border border-(--bg-border) bg-(--bg-card) p-5 text-sm leading-6">{t('Apply database/LEGAL-PAGES-SETUP.sql in Supabase to edit these pages. Until then the website shows its built-in text.', 'សូមអនុវត្ត database/LEGAL-PAGES-SETUP.sql នៅក្នុង Supabase ដើម្បីកែទំព័រទាំងនេះ។ រហូតដល់ពេលនោះ គេហទំព័របង្ហាញអត្ថបទដែលមានស្រាប់។')}</p>

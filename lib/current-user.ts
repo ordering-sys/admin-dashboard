@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -20,9 +21,18 @@ type CurrentUser = {
   viewOnly?: boolean
   /** Super admins only: owner = full control, support = helper (PLATFORM-OPS-SETUP.sql). */
   platformRole?: 'owner' | 'support'
+  /** Owner still on a temporary password the platform owner set (OWNER-ONBOARDING-SETUP.sql). */
+  mustChangePassword?: boolean
 }
 
-export async function getAuthenticatedUser(): Promise<CurrentUser | null> {
+/**
+ * The signed-in account, checked against the database. Wrapped in React's cache(), so the layout
+ * and the page share one check per request instead of repeating every query (one click used to
+ * run them twice). Each new request still checks again, so sign-outs and blocks apply at once.
+ */
+export const getAuthenticatedUser = cache(loadAuthenticatedUser)
+
+async function loadAuthenticatedUser(): Promise<CurrentUser | null> {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id) return null
   const supabase = createAdminClient()
@@ -40,23 +50,29 @@ export async function getAuthenticatedUser(): Promise<CurrentUser | null> {
   let subscription: SubscriptionState = null
   let subscriptionDaysLeft: number | null = null
   if (data.role !== 'super_admin' && data.restaurant_id) {
-    const { data: restaurant, error: restaurantError } = await supabase.from('platform_restaurants').select('name, status, operations_enabled').eq('id', data.restaurant_id).maybeSingle()
+    // The shop, its plan and the staff allowance are independent reads: run them together, so a page
+    // click waits for one database round trip here instead of three in a row. The plan results are
+    // used only when the shop turns out to be active and set up, exactly as before.
+    const [{ data: restaurant, error: restaurantError }, result, staffLocked] = await Promise.all([
+      supabase.from('platform_restaurants').select('name, status, operations_enabled').eq('id', data.restaurant_id).maybeSingle(),
+      getRestaurantPlan(data.restaurant_id),
+      isStaffLocked(data.id, data.role, data.restaurant_id),
+    ])
     if (restaurantError || restaurant?.status !== 'active') return null
     workspaceReady = restaurant.operations_enabled === true
     restaurantName = restaurant.name ?? null
     if (workspaceReady) {
       // An activated workspace stays open only while its plan is current.
-      const result = await getRestaurantPlan(data.restaurant_id)
       subscription = result.error ? 'unverified' : result.plan ? 'ok' : 'ended'
       subscriptionDaysLeft = result.plan?.daysLeft ?? null
       if (subscription !== 'ok') workspaceReady = false
       // Over the plan's staff allowance after a downgrade: signed out until a place is free.
-      else if (await isStaffLocked(data.id, data.role, data.restaurant_id)) return null
+      else if (staffLocked) return null
     }
   }
   // Before PLATFORM-OPS-SETUP.sql the column is missing, so every super admin stays an owner.
   const platformRole = data.role === 'super_admin' ? (data.platform_role === 'support' ? 'support' : 'owner') : undefined
-  return { id: data.id, role: data.role, restaurantId: data.restaurant_id ?? null, restaurantName, workspaceReady, subscription, subscriptionDaysLeft, platformRole }
+  return { id: data.id, role: data.role, restaurantId: data.restaurant_id ?? null, restaurantName, workspaceReady, subscription, subscriptionDaysLeft, platformRole, mustChangePassword: data.role === 'admin' && data.must_change_password === true }
 }
 
 // API routes and mutations keep denying operational access until setup is complete.

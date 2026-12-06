@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CalendarClock, CircleAlert, RefreshCw } from 'lucide-react'
 import { platformToday, requirePlatformStaff } from '@/lib/platform'
@@ -111,7 +112,7 @@ export default async function PlatformRevenuePage() {
     {failed && <p role="alert" className="rounded-xl border border-(--danger)/40 p-4 text-sm text-(--danger)">{t('Could not load payments or subscriptions. The numbers below may be incomplete; refresh to try again.', 'មិនអាចផ្ទុកការបង់ប្រាក់ ឬការជាវបានទេ។ លេខខាងក្រោមអាចមិនពេញលេញ។ សូមផ្ទុកឡើងវិញ។')}</p>}
 
     <section aria-label={t('Money summary', 'សង្ខេបប្រាក់')} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {stats.map(stat => <div key={stat.label} className={`${card} p-5`}>
+      {stats.map((stat, index) => <div key={stat.label} className={`${card} admin-stat-card p-5`} style={{ '--tone': ['var(--fresh)', 'var(--info)', 'var(--primary)', 'var(--fresh)'][index] } as CSSProperties}>
         <h2 className="text-sm text-(--text-secondary)">{stat.label}</h2>
         <p className="mt-2 text-3xl font-semibold tabular-nums">{failed ? '—' : stat.value}</p>
         <p className="mt-1 text-xs text-(--text-secondary)">{stat.note}</p>

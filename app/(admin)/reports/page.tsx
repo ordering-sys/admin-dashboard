@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ChartNoAxesCombined, CircleCheck, ReceiptText, Wallet } from 'lucide-react'
@@ -58,10 +59,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const summary = summarizeOrders(orders, startDate, days)
   const maxValue = Math.max(...summary.daily.map(day => day.value), 1)
   const metrics = [
-    { label: t('Completed order value', 'តម្លៃការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: money(summary.completedValue), help: t('Completed orders only', 'តែការកុម្ម៉ង់ដែលបានបញ្ចប់ប៉ុណ្ណោះ'), icon: Wallet },
-    { label: t('Total orders', 'ការកុម្ម៉ង់សរុប'), value: orders.length.toLocaleString('en-US'), help: t('All order statuses', 'គ្រប់ស្ថានភាពការកុម្ម៉ង់'), icon: ReceiptText },
-    { label: t('Completed orders', 'ការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: summary.statuses.completed.toLocaleString('en-US'), help: t('Created in this period', 'បានបង្កើតក្នុងរយៈពេលនេះ'), icon: CircleCheck },
-    { label: t('Average completed order', 'មធ្យមក្នុងមួយការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: money(summary.averageValue), help: t('Completed value ÷ completed orders', 'តម្លៃបានបញ្ចប់ ÷ ចំនួនការកុម្ម៉ង់ដែលបានបញ្ចប់'), icon: ChartNoAxesCombined },
+    { label: t('Completed order value', 'តម្លៃការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: money(summary.completedValue), help: t('Completed orders only', 'តែការកុម្ម៉ង់ដែលបានបញ្ចប់ប៉ុណ្ណោះ'), icon: Wallet, tone: 'var(--fresh)' },
+    { label: t('Total orders', 'ការកុម្ម៉ង់សរុប'), value: orders.length.toLocaleString('en-US'), help: t('All order statuses', 'គ្រប់ស្ថានភាពការកុម្ម៉ង់'), icon: ReceiptText, tone: 'var(--info)' },
+    { label: t('Completed orders', 'ការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: summary.statuses.completed.toLocaleString('en-US'), help: t('Created in this period', 'បានបង្កើតក្នុងរយៈពេលនេះ'), icon: CircleCheck, tone: 'var(--fresh)' },
+    { label: t('Average completed order', 'មធ្យមក្នុងមួយការកុម្ម៉ង់ដែលបានបញ្ចប់'), value: money(summary.averageValue), help: t('Completed value ÷ completed orders', 'តម្លៃបានបញ្ចប់ ÷ ចំនួនការកុម្ម៉ង់ដែលបានបញ្ចប់'), icon: ChartNoAxesCombined, tone: 'var(--primary)' },
   ]
 
   return <div className="mx-auto max-w-7xl space-y-6">
@@ -71,7 +72,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     </header>
     <p className="text-xs text-(--text-secondary)">{formatRange(startDate, endDate, lang)} · {t('Cambodia time (UTC+7)', 'ម៉ោងកម្ពុជា (UTC+7)')}{endDate === today ? t(' · Includes today so far', ' · រួមបញ្ចូលថ្ងៃនេះរហូតមកដល់ពេលនេះ') : ''}</p>
     {failed ? <div role="alert" className={`${panel} text-(--danger)`}>{t('Reports could not be loaded.', 'មិនអាចផ្ទុករបាយការណ៍បានទេ។')} <Link href={`/reports?days=${days}`} className="underline">{t('Try again', 'ព្យាយាមម្តងទៀត')}</Link></div> : <>
-      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{metrics.map(({ label, value, help, icon: Icon }) => <div key={label} className="min-w-0 rounded-2xl border border-(--bg-border) bg-(--bg-card) p-4 sm:p-6"><dt className="flex items-start justify-between gap-2 text-xs text-(--text-secondary)">{label}<Icon size={18} aria-hidden="true" className="shrink-0 text-(--primary)" /></dt><dd className="mt-3 truncate text-2xl font-semibold tabular-nums sm:text-3xl">{value}</dd><p className="mt-2 text-xs text-(--text-secondary)">{help}</p></div>)}</dl>
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{metrics.map(({ label, value, help, icon: Icon, tone }) => <div key={label} className="admin-stat-card min-w-0 rounded-2xl border border-(--bg-border) bg-(--bg-card) p-4 sm:p-6" style={{ '--tone': tone } as CSSProperties}><dt className="flex items-start justify-between gap-2 text-xs text-(--text-secondary)">{label}<span className="admin-stat-icon grid size-9 shrink-0 place-items-center rounded-xl"><Icon size={17} aria-hidden="true" /></span></dt><dd className="mt-3 truncate text-2xl font-semibold tabular-nums sm:text-3xl">{value}</dd><p className="mt-2 text-xs text-(--text-secondary)">{help}</p></div>)}</dl>
       {!orders.length && <div role="status" className={`${panel} text-center`}><ReceiptText size={28} aria-hidden="true" className="mx-auto text-(--primary)" /><h2 className="mt-3 font-semibold">{t('No orders in this period', 'គ្មានការកុម្ម៉ង់ក្នុងរយៈពេលនេះទេ')}</h2><p className="mt-1 text-sm text-(--text-secondary)">{t('Try a longer period. Your reports will populate as orders arrive.', 'សូមសាកល្បងរយៈពេលវែងជាងនេះ។ របាយការណ៍នឹងបង្ហាញនៅពេលមានការកុម្ម៉ង់ចូល។')}</p></div>}
       <ReportChart key={`${startDate}-${endDate}`} summary={summary} />
       <section className={panel} aria-labelledby="trend-title"><h2 id="trend-title" className="text-lg font-semibold">{t('Daily order trends', 'និន្នាការការកុម្ម៉ង់ប្រចាំថ្ងៃ')}</h2><p className="mt-1 text-xs text-(--text-secondary)">{t('Completed order value, grouped by the day the order was placed.', 'តម្លៃការកុម្ម៉ង់ដែលបានបញ្ចប់ ដាក់ជាក្រុមតាមថ្ងៃដែលបានកុម្ម៉ង់។')}</p>

@@ -67,8 +67,9 @@ input, select, textarea {
   /* Neutral zinc greys (no blue/beige tint) so the amber brand colour is the only accent. */
   --bg-base: #0b0b0d; --bg-surface: #111113; --bg-elevated: #1c1c20;
   --bg-card: #161618; --bg-border: #27272a; --bg-hover: #1f1f23;
-  --primary: #f0a742; --primary-dark: #c8831a; --primary-light: #f7c06a;
-  --primary-glow: rgb(240 167 66 / 12%); --fresh: #30c9a0; --fresh-glow: rgb(48 201 160 / 12%);
+  /* Accent: --accent-d (dark theme) and --accent-l (light theme) come from the picker; see below. */
+  --primary: var(--accent-d, #f0845f); --primary-dark: color-mix(in srgb, var(--primary) 80%, #000); --primary-light: color-mix(in srgb, var(--primary) 75%, #fff);
+  --primary-glow: color-mix(in srgb, var(--primary) 12%, transparent); --fresh: #30c9a0; --fresh-glow: rgb(48 201 160 / 12%);
   --text-primary: #f4f4f5; --text-secondary: #a1a1aa; --text-invert: #0b0b0d;
   --danger: #f87171; --info: #80b4ff; --shadow: 0 8px 30px rgb(0 0 0 / 12%);
   --scrollbar-thumb: color-mix(in srgb, var(--text-secondary) 55%, var(--bg-surface));
@@ -81,12 +82,40 @@ input, select, textarea {
   --bg-base: #f4f4f5; --bg-surface: #fff; --bg-elevated: #f4f4f5; --bg-card: #fff;
   --bg-border: #e4e4e7; --bg-hover: #f0f0f2;
   /* Deeper amber: amber text stays >= 4.8:1 on white, the grey page and tinted chips (AA). */
-  --primary: #8f5508; --primary-dark: #774506;
-  --primary-light: #a76510; --primary-glow: rgb(143 85 8 / 12%); --fresh: #078066;
+  /* Light-theme accents are deep enough for 4.5:1 text on white and on tinted chips (AA). */
+  --primary: var(--accent-l, #b5461f); --primary-dark: color-mix(in srgb, var(--primary) 85%, #000);
+  --primary-light: color-mix(in srgb, var(--primary) 88%, #fff); --primary-glow: color-mix(in srgb, var(--primary) 12%, transparent); --fresh: #078066;
   --fresh-glow: rgb(15 168 130 / 9%); --text-primary: #18181b; --text-secondary: #52525b;
   --text-invert: #fff; --danger: #b91c1c; --info: #1d4ed8; --shadow: 0 6px 24px rgb(0 0 0 / 4%);
   color-scheme: light;
 }
+/* Accent presets (components/AccentPicker.tsx). Terracotta is the default and needs no rule. */
+html[data-admin-accent='saffron'] .admin-workspace { --accent-d: #f0a742; --accent-l: #8f5508; }
+html[data-admin-accent='jade'] .admin-workspace { --accent-d: #3cc7ae; --accent-l: #0f766e; }
+html[data-admin-accent='ocean'] .admin-workspace { --accent-d: #6aa8ff; --accent-l: #1d5fb8; }
+html[data-admin-accent='plum'] .admin-workspace { --accent-d: #c48ae6; --accent-l: #8b3fa8; }
+html[data-admin-accent='graphite'] .admin-workspace { --accent-d: #e4e4e7; --accent-l: #27272a; }
+html[data-admin-accent='rose'] .admin-workspace { --accent-d: #f47aa8; --accent-l: #b0285f; }
+html[data-admin-accent='forest'] .admin-workspace { --accent-d: #74c27a; --accent-l: #2e6b33; }
+html[data-admin-accent='indigo'] .admin-workspace { --accent-d: #9aa1ff; --accent-l: #4338ca; }
+html[data-admin-accent='coffee'] .admin-workspace { --accent-d: #d0a37f; --accent-l: #7a4a28; }
+/* "Custom": AccentPicker puts --custom-d / --custom-l on <html> (checked for contrast first). */
+html[data-admin-accent='custom'] .admin-workspace { --accent-d: var(--custom-d); --accent-l: var(--custom-l); }
+
+/* Overview stat cards: a soft glass tint in each card's own colour (--tone). */
+.admin-stat-card { --tone: var(--primary); position: relative; overflow: hidden; isolation: isolate;
+  border-color: color-mix(in srgb, var(--tone) 22%, var(--bg-border)) !important;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--tone) 13%, var(--bg-card)) 0%, var(--bg-card) 62%) !important; }
+.admin-stat-card::before { content: ""; position: absolute; z-index: -1; top: -48px; right: -48px; width: 150px; height: 150px; border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 22%, transparent); filter: blur(36px); pointer-events: none; }
+.admin-stat-card::after { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent); }
+.admin-workspace .admin-stat-card .admin-stat-icon, .admin-stat-icon { color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent); }
+
+.admin-accent-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(300px, calc(100 * var(--vw) - 24px)); padding: 12px; border: 1px solid var(--bg-border); border-radius: 16px; background: var(--bg-card); box-shadow: 0 16px 40px rgb(0 0 0 / 22%); }
+.admin-accent-swatch { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 12px; border: 2px solid transparent; color: #fff; }
+.admin-accent-swatch[aria-checked='true'] { border-color: var(--text-primary); }
+.admin-accent-swatch:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+
 .admin-workspace *, .admin-workspace *::before, .admin-workspace *::after { box-sizing: border-box; }
 /* Keep page and component scrollbars compact while retaining native scrolling. */
 @supports selector(::-webkit-scrollbar) {
@@ -228,8 +257,11 @@ input, select, textarea {
 .admin-workspace :is(.border, .border-t, .border-b, .border-2, .border-gray-100, .border-gray-200, .border-gray-300) { border-color: var(--bg-border); }
 .admin-workspace :is(.divide-gray-200, .divide-gray-100) > :not(:last-child) { border-color: var(--bg-border); }
 .admin-workspace :is(.shadow, .shadow-md, .shadow-lg, .shadow-xl) { box-shadow: var(--shadow); }
+/* In the base layer so a field's own Tailwind classes (padding for an icon, a unit) win over it. */
+@layer base {
 .admin-workspace :is(input:not([type='checkbox']), textarea, select) { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--bg-border); border-radius: 10px; font-size: 14px; padding: 11px 12px; }
 .admin-workspace input::placeholder, .admin-workspace textarea::placeholder { color: var(--text-secondary); opacity: .75; }
+}
 .admin-workspace input[type='checkbox'] { accent-color: var(--primary); width: 17px; height: 17px; }
 .admin-workspace input[type='file']::file-selector-button { background: var(--primary-glow); color: var(--primary); border: 0; border-radius: 6px; padding: 7px 12px; margin-right: 12px; }
 .admin-workspace :is(.bg-amber-900, .bg-amber-600) { background: linear-gradient(135deg, var(--primary-light), var(--primary-dark)); color: var(--text-invert); border: 0; box-shadow: 0 4px 15px var(--primary-glow); }
@@ -245,10 +277,22 @@ input, select, textarea {
 .admin-metrics > div > span { color: var(--text-secondary); font-size: 11px; }.admin-metrics strong { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-top: 5px; font-weight: 600; }.admin-metrics small { color: var(--fresh); font-size: 9px; font-weight: 500; }
 .admin-menu-thumbnail { width: 52px; height: 52px; flex-shrink: 0; border-radius: 12px; background: var(--primary-glow); color: var(--primary); display: grid; place-items: center; position: relative; overflow: hidden; }.admin-menu-thumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .admin-auth { display: grid; place-items: center; padding: 32px 20px; background: radial-gradient(ellipse at 15% 20%, var(--primary-glow), transparent 50%), radial-gradient(ellipse at 85% 80%, var(--fresh-glow), transparent 50%), var(--bg-base); }
-.admin-auth-card { border: 1px solid var(--bg-border); border-radius: 22px; padding: 38px 32px; }
-.admin-auth-logo { width: 64px; height: 64px; display: grid; place-items: center; background: var(--primary-glow); color: var(--primary); border-radius: 20px; margin: 0 auto 24px; }
-.admin-auth-title { font: 600 36px/1.3 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; color: var(--text-primary); margin-top: 14px; }
-.admin-workspace .admin-auth-form { border: 0; }.admin-auth-card > div:last-child p { font-size: 11px; }
+.admin-auth-card { border: 1px solid var(--bg-border); border-radius: 22px; padding: 28px 32px 24px; background: color-mix(in srgb, var(--bg-card) 92%, transparent); box-shadow: 0 24px 60px rgb(0 0 0 / 35%); backdrop-filter: blur(8px); }
+.admin-auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 22px; border-bottom: 1px solid var(--bg-border); }
+.admin-auth-brand { display: inline-flex; align-items: center; gap: 10px; font: 600 15px/1.2 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; color: var(--text-primary); }
+.admin-auth-logo { width: 38px; height: 38px; display: grid; place-items: center; background: linear-gradient(135deg, var(--primary-light), var(--primary-dark)); color: var(--text-invert); border-radius: 12px; box-shadow: 0 6px 18px var(--primary-glow); }
+.admin-auth-heading { padding: 28px 0 24px; }
+.admin-auth-title { font: 600 30px/1.25 'Poppins', 'Noto Sans Khmer', system-ui, sans-serif; color: var(--text-primary); }
+.admin-auth-subtitle { margin-top: 8px; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
+.admin-auth-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.admin-auth-submit { display: inline-flex; width: 100%; min-height: 50px; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; border-radius: 12px; background: linear-gradient(135deg, var(--primary-light), var(--primary-dark)); color: var(--text-invert); font-size: 15px; font-weight: 600; box-shadow: 0 10px 24px var(--primary-glow); cursor: pointer; transition: filter .15s, transform .15s; }
+.admin-auth-submit:hover:not(:disabled) { filter: brightness(1.06); }
+.admin-auth-submit:active:not(:disabled) { transform: translateY(1px); }
+.admin-auth-submit:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.admin-auth-submit:disabled { opacity: .65; cursor: not-allowed; }
+.admin-auth-footer { display: grid; gap: 6px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--bg-border); text-align: center; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+.admin-workspace .admin-auth-form { border: 0; }
+@media (max-width: 480px) { .admin-auth-card { padding: 22px 20px 20px; } .admin-auth-title { font-size: 26px; } }
 @media (max-width: 1100px) { .admin-sidebar { width: 260px; padding-inline: 12px; }.admin-body { margin-left: 260px; }.admin-content { padding: 28px 24px; }.admin-topbar { padding-inline: 24px; }.admin-hero { padding: 30px; }.admin-hero-art { transform: scale(.8); }.admin-getting-started { grid-template-columns: 1fr; gap: 25px; } }
 @media (min-width: 768px) {
   :is(.admin-workspace[data-sidebar='collapsed'], html[data-admin-sidebar='collapsed'] .admin-workspace:not(.admin-auth)) .admin-sidebar { width: 84px; padding-inline: 12px; }
@@ -345,15 +389,24 @@ input, select, textarea {
 .admin-workspace .telegram-setup .telegram-field :is(input, select):focus { outline: none; }
 .admin-workspace .telegram-setup .telegram-field select { padding-right: 12px; }
 
-.admin-toast-viewport { position: fixed; z-index: 100; top: 16px; right: 16px; width: min(360px, calc(calc(100 * var(--vw)) - 32px)); display: grid; gap: 10px; pointer-events: none; }
-.admin-toast { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--bg-border); border-radius: 16px; background: var(--bg-card); color: var(--text-primary); box-shadow: 0 12px 40px rgb(0 0 0 / 18%); pointer-events: auto; animation: admin-toast-in .25s ease both; }
+.admin-toast-viewport { position: fixed; inset: 16px 16px auto auto; z-index: 100; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; width: min(380px, calc(calc(100 * var(--vw)) - 32px)); display: grid; gap: 10px; pointer-events: none; }
+.admin-toast-viewport:not(:popover-open) { display: none; }
+.admin-toast { --toast-tone: var(--fresh); position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 16px 18px; border: 1px solid color-mix(in srgb, var(--toast-tone) 28%, var(--bg-border)); border-radius: 16px; background: var(--bg-card); color: var(--text-primary); box-shadow: 0 14px 40px rgb(0 0 0 / 18%); pointer-events: auto; animation: admin-toast-in .25s ease both; }
+.admin-toast[data-kind=error] { --toast-tone: var(--danger); }
+.admin-toast[data-kind=info] { --toast-tone: #3b82f6; }
+.admin-toast::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--toast-tone); }
 .admin-toast.is-leaving { animation: admin-toast-out .2s ease both; }
-.admin-toast-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; }
-.admin-toast-icon.success { color: var(--fresh); background: var(--fresh-glow); }
-.admin-toast-icon.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.admin-toast-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; color: var(--toast-tone); background: color-mix(in srgb, var(--toast-tone) 12%, transparent); }
+.admin-toast-title { font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--toast-tone); }
+.admin-toast-message { margin-top: 2px; font-size: 14px; line-height: 1.45; color: var(--text-primary); overflow-wrap: anywhere; }
+.admin-toast-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -4px -4px 0 0; border-radius: 10px; color: var(--text-secondary); }
+.admin-toast-close:hover { background: var(--bg-hover, rgb(0 0 0 / 6%)); color: var(--text-primary); }
+.admin-toast-close:focus-visible { outline: 2px solid var(--toast-tone); outline-offset: 1px; }
+.admin-toast-timer { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--toast-tone); opacity: .45; transform-origin: left; animation: admin-toast-timer linear forwards; }
 @keyframes admin-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes admin-toast-out { to { opacity: 0; transform: translateY(-8px); } }
-@media (prefers-reduced-motion: reduce) { .admin-toast, .admin-toast.is-leaving { animation-duration: .01ms; } }
+@keyframes admin-toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .admin-toast, .admin-toast.is-leaving { animation-duration: .01ms; } .admin-toast-timer { display: none; } }
 
 
 /* Account controls share one compact panel. */
@@ -461,3 +514,9 @@ input, select, textarea {
 .admin-skeleton-pulse { animation: admin-skeleton-pulse 1.6s ease-in-out .4s infinite; }
 .admin-bone { border-radius: 8px; background: color-mix(in srgb, var(--text-secondary) 14%, var(--bg-card)); }
 @media (prefers-reduced-motion: reduce) { .admin-skeleton, .admin-skeleton-pulse { animation: none; } }
+
+/* Phones: keep the page title on one line so the top bar stays one row (long Khmer titles wrapped). */
+@media (max-width: 639px) { .admin-page-location, .admin-page-heading { min-width: 0; flex: 1 1 auto; } .admin-page-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.5; } }
+.admin-auth-forgot { font-size: 12px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.admin-auth-forgot:hover { text-decoration: underline; }
+.admin-auth-forgot:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }

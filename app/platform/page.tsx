@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Building2, CalendarClock, CreditCard, DollarSign, LifeBuoy, ShieldCheck } from 'lucide-react'
 import { requirePlatformStaff, loadPlatformRows, platformToday } from '@/lib/platform'
@@ -53,11 +54,11 @@ export default async function PlatformOverview({ searchParams }: { searchParams:
     .map(row => ({ id: String(row.id), restaurant: String(one(row.platform_restaurants as { name?: string } | null)?.name ?? '—'), plan: String(one(row.platform_plans as { name?: string } | null)?.name ?? ''), status: String(row.status), periodEnd: String(row.period_end), daysLeft: dayDiff(today, String(row.period_end)) }))
   const failed = [restaurants, active, subscriptions, support, audit, recurring].some(result => !!result.error) || settings.error
   const cards = [
-    { label: t('Client restaurants', 'ភោជនីយដ្ឋានអតិថិជន'), value: restaurants.count, icon: Building2, href: '/platform/clients' },
-    { label: t('Active restaurants', 'ភោជនីយដ្ឋានសកម្ម'), value: active.count, icon: ShieldCheck, href: '/platform/clients' },
-    { label: t('Current paid plans', 'គម្រោងបង់ប្រាក់បច្ចុប្បន្ន'), value: subscriptions.count, icon: CreditCard, href: '/platform/subscriptions' },
-    { label: t('Open support requests', 'សំណើជំនួយដែលកំពុងបើក'), value: support.count, icon: LifeBuoy, href: '/platform/support' },
-    { label: t('Estimated monthly value (USD)', 'តម្លៃប្រចាំខែប៉ាន់ស្មាន (USD)'), value: `$${Number(recurring.data ?? 0).toFixed(2)}`, icon: DollarSign, href: '/platform/subscriptions' },
+    { label: t('Client restaurants', 'ភោជនីយដ្ឋានអតិថិជន'), value: restaurants.count, icon: Building2, href: '/platform/clients', tone: 'var(--primary)' },
+    { label: t('Active restaurants', 'ភោជនីយដ្ឋានសកម្ម'), value: active.count, icon: ShieldCheck, href: '/platform/clients', tone: 'var(--fresh)' },
+    { label: t('Current paid plans', 'គម្រោងបង់ប្រាក់បច្ចុប្បន្ន'), value: subscriptions.count, icon: CreditCard, href: '/platform/subscriptions', tone: 'var(--info)' },
+    { label: t('Open support requests', 'សំណើជំនួយដែលកំពុងបើក'), value: support.count, icon: LifeBuoy, href: '/platform/support', tone: 'var(--danger)' },
+    { label: t('Estimated monthly value (USD)', 'តម្លៃប្រចាំខែប៉ាន់ស្មាន (USD)'), value: `$${Number(recurring.data ?? 0).toFixed(2)}`, icon: DollarSign, href: '/platform/subscriptions', tone: 'var(--fresh)' },
   ]
   return <div className="grid gap-8">
     {actor.platformRole === 'support' && <p role={denied ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm ${denied ? 'border-(--danger)/40 bg-(--danger)/10' : 'border-(--bg-border) bg-(--bg-card)'}`}>
@@ -66,7 +67,7 @@ export default async function PlatformOverview({ searchParams }: { searchParams:
     </p>}
     <header className="rounded-2xl border border-(--bg-border) bg-[radial-gradient(ellipse_at_top_right,var(--primary-glow),transparent)] p-7 sm:p-10"><span className="admin-eyebrow">{t('System owner workspace', 'កន្លែងធ្វើការម្ចាស់ប្រព័ន្ធ')}</span><h1 className="mt-4 text-3xl font-semibold sm:text-4xl">{settings.rows[0]?.name ? String(settings.rows[0].name) : t('Your ordering platform', 'ប្រព័ន្ធកុម្ម៉ង់របស់អ្នក')}</h1><p className="mt-3 max-w-xl text-sm leading-7 text-(--text-secondary)">{t('Manage your clients, subscriptions, and platform access from one place.', 'គ្រប់គ្រងអតិថិជន ការជាវ និងសិទ្ធិចូលប្រើប្រព័ន្ធពីកន្លែងតែមួយ។')}</p><Link href="/platform/clients" className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-lg bg-(--primary) px-5 py-3 text-sm font-semibold text-(--text-invert)">{t('Manage clients', 'គ្រប់គ្រងអតិថិជន')}<ArrowRight size={17} /></Link></header>
     {failed && <PlatformSetupNotice />}
-    <section aria-label={t('Platform metrics', 'សូចនាករប្រព័ន្ធ')} className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-5">{cards.map(({ label, value, icon: Icon, href }) => <Link key={label} href={href} className="rounded-2xl border border-(--bg-border) bg-(--bg-card) p-6 hover:border-(--primary)"><Icon size={22} className="text-(--primary)" /><p className="mt-5 text-3xl font-semibold">{failed ? '—' : value ?? 0}</p><h2 className="mt-2 text-sm text-(--text-secondary)">{label}</h2></Link>)}</section>
+    <section aria-label={t('Platform metrics', 'សូចនាករប្រព័ន្ធ')} className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-5">{cards.map(({ label, value, icon: Icon, href, tone }) => <Link key={label} href={href} style={{ '--tone': tone } as CSSProperties} className="admin-stat-card rounded-2xl border border-(--bg-border) bg-(--bg-card) p-6 transition-colors hover:border-(--tone)!"><span className="admin-stat-icon grid size-11 place-items-center rounded-xl"><Icon size={21} aria-hidden /></span><p className="mt-5 text-3xl font-semibold">{failed ? '—' : value ?? 0}</p><h2 className="mt-2 text-sm text-(--text-secondary)">{label}</h2></Link>)}</section>
     <p className="-mt-4 text-xs leading-5 text-(--text-secondary)">{t('Estimated monthly value uses active, unexpired system plans. Optional add-ons are excluded. It does not represent collected payments.', 'តម្លៃប្រចាំខែប៉ាន់ស្មានប្រើគម្រោងប្រព័ន្ធសកម្ម ដែលមិនទាន់ផុតកំណត់។ សេវាបន្ថែមស្រេចចិត្តមិនរាប់បញ្ចូលទេ។ វាមិនតំណាងឱ្យការទូទាត់ដែលបានប្រមូលទេ។')}</p>
     <section aria-labelledby="expiring-title" className="rounded-2xl border border-(--bg-border) bg-(--bg-card)">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--bg-border) px-6 py-4">

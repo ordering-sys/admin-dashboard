@@ -136,6 +136,51 @@ export async function deletePlan(id: string, _state: FormState, form: FormData):
   return { success: t('Plan deleted.', 'បានលុបគម្រោង។') }
 }
 
+/**
+ * A password the platform owner chose is temporary: the owner must replace it on first sign-in
+ * (OWNER-ONBOARDING-SETUP.sql). Best effort: before that SQL runs the column is missing and this
+ * does nothing.
+ */
+async function markPasswordTemporary(email: string | null, id?: string) {
+  const query = createAdminClient().from('admin_users').update({ must_change_password: true }).eq('role', 'admin')
+  const { error } = await (id ? query.eq('id', id) : query.eq('email', email ?? ''))
+  if (error && error.code !== '42703' && error.code !== 'PGRST204') console.error('Temporary password flag not set:', error.message)
+}
+
+/**
+ * "Owner pays first": opens the workspace with the chosen plan waiting for its first KHQR payment.
+ * The subscription is recorded as past due with yesterday's end, so the shop has no plan (and the
+ * owner sees only the pay screen) until Bakong confirms the payment, which makes it active from today.
+ */
+export async function openForFirstPayment(id: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const planId = String(form.get('plan_id') ?? '')
+  if (!uuid.test(id) || !uuid.test(planId)) return { error: t('Choose a plan.', 'សូមជ្រើសរើសគម្រោង។') }
+  const db = createAdminClient()
+  const [{ data: restaurant }, { data: admin }, { data: plan }, { data: existing, error: existingError }] = await Promise.all([
+    db.from('platform_restaurants').select('id, name, status, operations_enabled').eq('id', id).maybeSingle(),
+    db.from('admin_users').select('id').eq('restaurant_id', id).eq('role', 'admin').eq('active', true).limit(1).maybeSingle(),
+    db.from('platform_plans').select('id, name, offering_type, status, billing_interval, price').eq('id', planId).maybeSingle(),
+    db.from('platform_subscriptions').select('id').eq('restaurant_id', id).neq('status', 'cancelled').limit(1).maybeSingle(),
+  ])
+  if (!restaurant) return { error: t('Restaurant not found.', 'រកមិនឃើញភោជនីយដ្ឋាន។') }
+  if (restaurant.status !== 'active') return { error: t('Approve the restaurant by setting its status to Active first.', 'សូមអនុម័តភោជនីយដ្ឋានដោយកំណត់ស្ថានភាពជា សកម្ម ជាមុនសិន។') }
+  if (!admin) return { error: t('Create or enable an admin account linked to this restaurant first.', 'សូមបង្កើត ឬបើកគណនីអ្នកគ្រប់គ្រងដែលភ្ជាប់នឹងភោជនីយដ្ឋាននេះជាមុនសិន។') }
+  if (!plan || plan.offering_type !== 'system' || plan.status !== 'active' || !['monthly', 'yearly'].includes(String(plan.billing_interval)) || !(Number(plan.price) > 0)) return { error: t('Choose an active monthly or yearly plan with a price.', 'សូមជ្រើសគម្រោងប្រចាំខែ ឬប្រចាំឆ្នាំដែលសកម្ម និងមានតម្លៃ។') }
+  if (existingError) return { error: t('Could not check subscriptions. Please try again.', 'មិនអាចពិនិត្យការជាវបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  if (existing) return { error: t('This restaurant already has a subscription. Use Activate workspace instead.', 'ភោជនីយដ្ឋាននេះមានការជាវរួចហើយ។ សូមប្រើ ដំណើរការកន្លែងធ្វើការ ជំនួសវិញ។') }
+  const yesterday = new Date(Date.parse(`${platformToday()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  const { error: subError } = await db.rpc('platform_write', { p_entity: 'subscriptions', p_id: null, p_actor: actor.id,
+    p_data: { restaurant_id: id, plan_id: planId, status: 'past_due', period_end: yesterday, billing_reference: 'Awaiting first KHQR payment' }, p_reason: 'Owner pays first' })
+  if (subError) { console.error('First-payment subscription not created:', subError.message); return { error: t('Could not record the plan. Please try again.', 'មិនអាចកត់ត្រាគម្រោងបានទេ។ សូមព្យាយាមម្តងទៀត។') } }
+  const { data: updated, error: updateError } = await db.from('platform_restaurants').update({ operations_enabled: true }).eq('id', id).eq('status', 'active').select('id').maybeSingle()
+  if (updateError || !updated) return { error: t('The plan is recorded, but the workspace could not be opened. Try again.', 'គម្រោងត្រូវបានកត់ត្រា ប៉ុន្តែមិនអាចបើកកន្លែងធ្វើការបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  await writeAudit(db, actor.id, 'clients', id, 'Workspace opened, waiting for first payment', { id, name: restaurant.name, operations_enabled: false }, { id, name: restaurant.name, operations_enabled: true, plan: plan.name })
+  revalidatePath('/platform', 'layout')
+  return { success: t(`Ready. When the owner signs in, they pay for ${plan.name} with KHQR and their shop opens.`, `រួចរាល់។ នៅពេលម្ចាស់ចូល ពួកគេបង់ថ្លៃ ${plan.name} តាម KHQR ហើយហាងរបស់ពួកគេនឹងបើក។`) }
+}
+
 export async function createClientAdmin(_state: FormState, form: FormData): Promise<FormState> {
   const actor = await requirePlatformOwner()
   const t = await getT()
@@ -147,6 +192,7 @@ export async function createClientAdmin(_state: FormState, form: FormData): Prom
   const password_hash = await bcrypt.hash(password, 10)
   const { error } = await createAdminClient().rpc('platform_write', { p_entity: 'accounts', p_id: null, p_actor: actor.id, p_data: { name, email, password_hash, role: 'admin', restaurant_id: restaurantId, active: true } })
   if (error) return { error: t('Could not create client admin. Check database setup, restaurant, and whether the email is already in use.', 'មិនអាចបង្កើតអ្នកគ្រប់គ្រងអតិថិជនបានទេ។ សូមពិនិត្យការរៀបចំមូលដ្ឋានទិន្នន័យ ភោជនីយដ្ឋាន និងថាតើអ៊ីមែលត្រូវបានប្រើរួចឬនៅ។') }
+  await markPasswordTemporary(email)
   revalidatePath('/platform', 'layout')
   return { success: t('Client admin created. Share their credentials securely.', 'បានបង្កើតអ្នកគ្រប់គ្រងអតិថិជន។ សូមចែករំលែកព័ត៌មានចូលដោយសុវត្ថិភាព។') }
 }
@@ -401,6 +447,7 @@ export async function resetClientAdminPassword(id: string, _state: FormState, fo
   }
   // Best-effort audit entry; the hash itself is never stored in the log.
   await writeAudit(db, actor.id, 'accounts', id, reason, { id }, { id, password: 'reset' })
+  await markPasswordTemporary(null, id)
   revalidatePath('/platform', 'layout')
   return { success: t('Password reset. Share the new password with the owner securely.', 'បានកំណត់ពាក្យសម្ងាត់ឡើងវិញ។ សូមចែករំលែកពាក្យសម្ងាត់ថ្មីជាមួយម្ចាស់ដោយសុវត្ថិភាព។') }
 }

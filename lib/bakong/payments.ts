@@ -61,6 +61,8 @@ export async function syncPayment(row: PaymentRow): Promise<PaymentState> {
     if (data === 'mismatch') console.error('Bakong payment did not match its QR:', row.id)
     if (data === 'paid_needs_review') console.error('Bakong payment needs review:', row.id)
     if (data === 'mismatch' || data === 'paid_needs_review') await alertSuperAdmin(row.id, data)
+    // 'paid' comes back only to the one call that confirmed it ('already_paid' after), so this sends once.
+    if (data === 'paid') await alertPaymentReceived(row.id)
     return data === 'paid' || data === 'already_paid' ? 'paid' : data === 'paid_needs_review' ? 'review' : data === 'mismatch' ? 'failed' : stateOf(row)
   }
   if (result.state === 'error') {
@@ -95,6 +97,23 @@ async function alertSuperAdmin(paymentId: string, outcome: 'mismatch' | 'paid_ne
       : `💰 <b>KHQR payment needs applying</b>\n${shop} · ${bill} · $${amount}\nPaid, but the plan changed while they paid. Apply or resolve it.${link}`)
   } catch {
     console.error('Platform alert skipped:', paymentId)
+  }
+}
+
+/** Tells the platform owner on Telegram that a shop paid. Best effort, never throws. */
+async function alertPaymentReceived(paymentId: string) {
+  try {
+    const { data } = await createAdminClient().from('platform_payments')
+      .select('bill_number, amount, kind, ends_on, restaurant:platform_restaurants!platform_payments_restaurant_id_fkey(name), plan:platform_plans!platform_payments_plan_id_fkey(name)')
+      .eq('id', paymentId).maybeSingle()
+    const row = data as unknown as { bill_number: string; amount: string; kind: string; ends_on: string; restaurant: { name: string } | null; plan: { name: string } | null } | null
+    const kind = ({ new: 'New plan', renew: 'Renewal', upgrade: 'Upgrade' } as Record<string, string>)[row?.kind ?? ''] ?? 'Payment'
+    const base = process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, '')
+    const link = base && /^https?:\/\//.test(base) ? `\n${escapeTelegramHtml(base)}/receipt/${paymentId}` : ''
+    await sendPlatformAlert(`✅ <b>KHQR payment received</b>\n${escapeTelegramHtml(row?.restaurant?.name ?? 'A shop')} · ${escapeTelegramHtml(row?.plan?.name ?? '')} · <b>$${escapeTelegramHtml(String(row?.amount ?? '?'))}</b>
+${kind}, paid until ${escapeTelegramHtml(String(row?.ends_on ?? '?'))} · ${escapeTelegramHtml(row?.bill_number ?? '')}${link}`)
+  } catch {
+    console.error('Payment alert skipped:', paymentId)
   }
 }
 

@@ -14,6 +14,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await requireRestaurantUser()
   if (!user) redirect('/auth/login')
   if (user.role === 'super_admin') redirect('/platform')
+  // A temporary password from the platform owner: choose your own before anything else.
+  if (user.mustChangePassword && !user.viewOnly) redirect('/welcome')
   // Plan upkeep and reminders run once a day, after this page is sent (no scheduler needed).
   after(runDailyJobsOnce)
   const t = await getT()

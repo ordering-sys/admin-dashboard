@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChefHat, LoaderCircle, Lock, LogOut, Pause, Play, Search, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { ChefHat, KeyRound, LoaderCircle, Lock, LogOut, Pause, Play, Search, ShieldCheck, Users, WalletCards } from 'lucide-react'
 import { setMemberActive, signOutMember } from '@/app/actions/staff'
 import { notify } from '@/components/Toast'
+import { useConfirm } from '@/components/platform/PlatformUi'
+import { ResetPasswordDialog } from '@/components/User/ResetPasswordDialog'
 import { normalizeRole, ROLE_LABELS } from '@/lib/roles'
 import { useI18n } from '@/components/LanguageProvider'
 import { UserRole } from '@/app/(admin)/users/user-role'
@@ -19,6 +21,7 @@ const details = {
 
 export function TeamDirectory({ users, currentUserId, canManageRoles = false, lockedIds = [] }: { users: Member[]; currentUserId: string; canManageRoles?: boolean; lockedIds?: string[] }) {
   const { t } = useI18n()
+  const [ask, confirmDialog] = useConfirm()
   const router = useRouter()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [, startTransition] = useTransition()
@@ -38,7 +41,13 @@ export function TeamDirectory({ users, currentUserId, canManageRoles = false, lo
   async function signOut(user: Member) {
     if (busyId) return
     const who = user.name || user.email
-    if (!window.confirm(t(`Sign ${who} out on all their devices? They can sign in again with their password.`, `ចាកចេញ ${who} ពីគ្រប់ឧបករណ៍របស់ពួកគេ? ពួកគេអាចចូលវិញដោយប្រើពាក្យសម្ងាត់។`))) return
+    const ok = await ask({
+      icon: LogOut, tone: 'danger',
+      title: t(`Sign ${who} out?`, `ចាកចេញ ${who}?`),
+      message: t('They are signed out on every phone and computer. They can sign in again with their password.', 'ពួកគេនឹងត្រូវចាកចេញពីគ្រប់ទូរសព្ទ និងកុំព្យូទ័រ។ ពួកគេអាចចូលវិញដោយប្រើពាក្យសម្ងាត់។'),
+      confirmLabel: t('Sign out', 'ចាកចេញ'),
+    })
+    if (!ok) return
     setBusyId(user.id)
     try {
       const result = await signOutMember(user.id)
@@ -48,11 +57,14 @@ export function TeamDirectory({ users, currentUserId, canManageRoles = false, lo
       setBusyId(null)
     }
   }
+  const [resetting, setResetting] = useState<Member | null>(null)
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<string>('all')
   const filtered = users.filter(user => (role === 'all' || normalizeRole(user.role) === role) && `${user.name ?? ''} ${user.email}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return <>
+    {confirmDialog}
+    {resetting && <ResetPasswordDialog member={resetting} onClose={() => setResetting(null)} />}
     <div className="space-y-4 border-b border-(--bg-border) bg-(--bg-surface) p-5 sm:p-6">
       <label className="team-search flex max-w-xl items-center gap-2 rounded-xl border border-(--bg-border) bg-(--bg-elevated) px-3 focus-within:border-(--primary)">
         <Search size={17} aria-hidden="true" className="shrink-0 text-(--text-secondary)" />
@@ -89,6 +101,11 @@ export function TeamDirectory({ users, currentUserId, canManageRoles = false, lo
               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-(--bg-border) px-3 text-xs font-semibold text-(--text-secondary) transition-colors hover:border-(--danger) hover:text-(--danger) disabled:opacity-50"
               aria-label={t(`Sign ${user.name || user.email} out on all devices`, `ចាកចេញ ${user.name || user.email} ពីគ្រប់ឧបករណ៍`)}>
               <LogOut size={14} aria-hidden="true" />{t('Sign out', 'ចាកចេញ')}
+            </button>}
+            {canManageRoles && (user.role === 'cashier' || user.role === 'chef') && user.id !== currentUserId && <button type="button" onClick={() => setResetting(user)} disabled={busyId === user.id}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-(--bg-border) px-3 text-xs font-semibold text-(--text-secondary) transition-colors hover:border-(--primary) hover:text-(--primary) disabled:opacity-50"
+              aria-label={t(`Reset password for ${user.name || user.email}`, `កំណត់ពាក្យសម្ងាត់ឡើងវិញសម្រាប់ ${user.name || user.email}`)}>
+              <KeyRound size={14} aria-hidden="true" />{t('Reset password', 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ')}
             </button>}
           </div>
         </li>
