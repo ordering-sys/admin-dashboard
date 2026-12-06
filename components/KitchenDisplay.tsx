@@ -1,7 +1,7 @@
 'use client'
 
 import { notify } from '@/components/Toast'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { listKitchenOrders } from '@/app/actions/kitchen'
 import { advanceOrderStatus } from '@/app/actions/order'
 import {
@@ -15,6 +15,7 @@ import {
   Volume2,
   X,
   ChevronRight,
+  WifiOff,
 } from 'lucide-react'
 import {
   ACTIVE_ORDER_STATUSES,
@@ -23,10 +24,12 @@ import {
   type ActiveOrderStatus,
   type Order,
 } from '@/lib/kds/helpers'
-import { playNewOrderChime } from '@/lib/kds/sound'
+import { playNewOrderChime, soundReady, subscribeSound, unlockSound } from '@/lib/kds/sound'
 import type { Role } from '@/lib/roles'
+import { openPrintWindow } from '@/lib/print-window'
 import { useI18n } from '@/components/LanguageProvider'
 import { cambodiaDate, formatCambodiaDateTime, formatCambodiaTime, formatDate } from '@/lib/calendar'
+import { DEFAULT_RECEIPT_SETTINGS, receiptLabelLang, renderReceiptHtml, type ReceiptSettings } from '@/lib/receipt'
 import { OrderColumnBones, SkeletonRegion } from '@/components/PageSkeleton'
 import type { Bilingual } from '@/lib/i18n'
 
@@ -34,7 +37,11 @@ type KitchenDisplayProps = Readonly<{
   variant?: 'kitchen' | 'embedded'
   role?: Role
   receiptQrUrl?: string | null
+  receipt?: ReceiptDesign
 }>
+
+/** The owner's receipt design (Profile → Receipt), passed from the server page. */
+export type ReceiptDesign = Readonly<{ settings: ReceiptSettings; hasLogo: boolean; shopName: string }>
 
 const STATUS_TOKENS: Record<
   ActiveOrderStatus,
@@ -52,7 +59,7 @@ const STATUS_TOKENS: Record<
 > = {
   pending: {
     border: 'border-l-blue-400',
-    pill: 'bg-blue-50 text-blue-600 ring-1 ring-blue-200',
+    pill: 'bg-blue-500/15 text-blue-500 ring-1 ring-blue-500/30',
     pillText: { en: 'New Order', km: 'ការកុម្ម៉ង់ថ្មី' },
     dot: 'bg-blue-400',
     action: 'bg-blue-600 hover:bg-blue-500',
@@ -63,7 +70,7 @@ const STATUS_TOKENS: Record<
   },
   preparing: {
     border: 'border-l-amber-400',
-    pill: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200',
+    pill: 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30',
     pillText: { en: 'In Kitchen', km: 'កំពុងរៀបចំ' },
     dot: 'bg-amber-400',
     action: 'bg-amber-500 hover:bg-amber-400',
@@ -74,7 +81,7 @@ const STATUS_TOKENS: Record<
   },
   ready: {
     border: 'border-l-emerald-400',
-    pill: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200',
+    pill: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30',
     pillText: { en: 'Ready', km: 'រួចរាល់' },
     dot: 'bg-emerald-400',
     action: 'bg-emerald-600 hover:bg-emerald-500',
@@ -86,19 +93,32 @@ const STATUS_TOKENS: Record<
 }
 
 const ACTION_LABELS: Record<ActiveOrderStatus, Bilingual> = {
-  pending: { en: 'Start preparing', km: 'ចាប់ផ្តើមរៀបចំ' },
-  preparing: { en: 'Mark ready', km: 'សម្គាល់ថារួចរាល់' },
-  ready: { en: 'Complete order', km: 'បញ្ចប់ការកុម្ម៉ង់' },
+  pending: { en: 'Start', km: 'ចាប់ផ្តើម' },
+  preparing: { en: 'Ready', km: 'រួចរាល់' },
+  ready: { en: 'Done', km: 'បញ្ចប់' },
 }
 
-const escapeHtml = (value: unknown) =>
-  String(value ?? '').replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!
-  )
+/** Minutes after which an order in this stage is getting slow (amber) or late (red). */
+const WAIT_LIMITS: Record<ActiveOrderStatus, { slow: number; late: number }> = {
+  pending: { slow: 3, late: 6 },
+  preparing: { slow: 10, late: 20 },
+  ready: { slow: 5, late: 10 },
+}
 
-export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: KitchenDisplayProps) {
+function waitTone(createdAt: string, status: ActiveOrderStatus): 'ok' | 'slow' | 'late' {
+  const minutes = (Date.now() - new Date(createdAt).getTime()) / 60_000
+  const limits = WAIT_LIMITS[status]
+  return minutes >= limits.late ? 'late' : minutes >= limits.slow ? 'slow' : 'ok'
+}
+
+/** Kitchen moves orders to ready; only the cashier (or owner) completes them. The server enforces the same rule. */
+function canAdvance(role: Role | undefined, status: ActiveOrderStatus) {
+  if (role === 'cashier') return status === 'ready'
+  if (role === 'chef') return status !== 'ready'
+  return true
+}
+
+export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl, receipt }: KitchenDisplayProps) {
   const { lang, t } = useI18n()
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -107,6 +127,9 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [clock, setClock] = useState(() => new Date())
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  // True when a refresh failed after orders were shown: keep the last board, say we're reconnecting.
+  const [offline, setOffline] = useState(false)
+  const audioReady = useSyncExternalStore(subscribeSound, soundReady, () => true)
   const knownPendingRef = useRef<Set<string>>(new Set())
   const hasLoadedRef = useRef(false)
   const soundEnabledRef = useRef(soundEnabled)
@@ -141,6 +164,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       if (hasLoadedRef.current && newPending.length && soundEnabledRef.current) playNewOrderChime()
       hasLoadedRef.current = true
       setLoadError(null)
+      setOffline(false)
       setOrders(list)
       setSelectedOrder((prev) => {
         if (!prev) return null
@@ -150,9 +174,9 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
     } catch (err) {
       if (req !== requestRef.current) return
       console.error('Failed to load kitchen orders:', err)
-      setOrders([])
-      knownPendingRef.current.clear()
-      setLoadError({ en: 'Unable to load orders. Check your restaurant access and try again.', km: 'មិនអាចផ្ទុកការកុម្ម៉ង់បានទេ។ សូមពិនិត្យសិទ្ធិចូលប្រើភោជនីយដ្ឋាន ហើយព្យាយាមម្តងទៀត។' })
+      // A blip mid-service must not wipe the queue: keep the last orders and retry.
+      if (hasLoadedRef.current) setOffline(true)
+      else setLoadError({ en: 'Can’t load orders. Check your connection and try again.', km: 'មិនអាចផ្ទុកការកុម្ម៉ង់បានទេ។ សូមពិនិត្យការតភ្ជាប់ ហើយព្យាយាមម្តងទៀត។' })
     } finally {
       if (req === requestRef.current) setLoading(false)
     }
@@ -163,18 +187,29 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
     let timer: ReturnType<typeof setTimeout>
     async function poll() {
       await loadOrders()
-      if (!stopped) timer = setTimeout(poll, 4000)
+      // Slower in a background tab, but never stopped: a new order must still chime.
+      if (!stopped) timer = setTimeout(poll, document.visibilityState === 'visible' ? 4000 : 15000)
     }
     void poll()
+    const onVisible = () => { if (document.visibilityState === 'visible') void loadOrders() }
+    document.addEventListener('visibilitychange', onVisible)
     const requests = requestRef
     return () => {
       stopped = true
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
       requests.current++ // invalidates a request still in flight
     }
   }, [loadOrders])
 
   useEffect(() => { soundEnabledRef.current = soundEnabled }, [soundEnabled])
+
+  useEffect(() => {
+    const unlock = () => void unlockSound()
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock) }
+  }, [])
 
   useEffect(() => {
     const id = window.setInterval(() => setClock(new Date()), 30_000)
@@ -192,260 +227,47 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
       if (next === 'completed' || next === 'cancelled') setSelectedOrder(null)
     } catch (err) {
       console.error('Failed to update order status:', err)
-      notify('error', t('Could not update order. Please try again.', 'មិនអាចធ្វើបច្ចុប្បន្នភាពការកុម្ម៉ង់បានទេ។ សូមព្យាយាមម្តងទៀត។'))
+      notify('error', err instanceof Error && err.message ? err.message : t('Could not update order. Please try again.', 'មិនអាចធ្វើបច្ចុប្បន្នភាពការកុម្ម៉ង់បានទេ។ សូមព្យាយាមម្តងទៀត។'))
     } finally {
       setUpdatingId(null)
     }
   }
 
+  /** One of the restaurant's receipt images as an inline data URL, or null if it can't be loaded. */
+  async function receiptImage(kind: 'qr' | 'logo'): Promise<string | null> {
+    try {
+      const res = await fetch(`/api/receipt-qr-image?kind=${kind}`)
+      if (!res.ok) return null
+      const json = (await res.json()) as { dataUrl?: string | null }
+      return json.dataUrl ?? null
+    } catch {
+      return null // Non-fatal: print without the image rather than blocking the receipt
+    }
+  }
+
   async function printTicket(order: Order) {
-    // Cambodia time with built-in Khmer names (browsers may lack Khmer date data or sit in another timezone).
-    const dateStr = formatDate(cambodiaDate(order.created_at), lang, { withYear: true })
-    const timeStr = formatCambodiaTime(order.created_at, lang)
-    const shortId = order.id.slice(0, 8).toUpperCase()
-
-    // Resolve the QR image as a base64 data URL via the server proxy so the
-    // print popup can embed it inline — no CORS issues, no load-timing race.
-    let resolvedQrDataUrl: string | null = null
-    if (receiptQrUrl) {
-      try {
-        const res = await fetch('/api/receipt-qr-image')
-        if (res.ok) {
-          const json = (await res.json()) as { dataUrl?: string | null }
-          resolvedQrDataUrl = json.dataUrl ?? null
-        }
-      } catch {
-        // Non-fatal — print without QR rather than blocking the ticket
-      }
+    const settings = receipt?.settings ?? DEFAULT_RECEIPT_SETTINGS
+    const labelLang = receiptLabelLang(settings.language, lang)
+    const dateLang = labelLang === 'km' ? 'km' : 'en'
+    // Inline the images through the server proxy so the print window has no CORS or load-timing issues.
+    const [qrSrc, logoSrc] = await Promise.all([
+      settings.showQr && receiptQrUrl ? receiptImage('qr') : null,
+      settings.showLogo && receipt?.hasLogo ? receiptImage('logo') : null,
+    ])
+    const html = renderReceiptHtml({
+      order,
+      settings,
+      lang: labelLang,
+      shopName: receipt?.shopName ?? '',
+      // Cambodia time with built-in Khmer names (browsers may lack Khmer date data or sit in another timezone).
+      dateText: formatDate(cambodiaDate(order.created_at), dateLang, { withYear: true }),
+      timeText: formatCambodiaTime(order.created_at, dateLang),
+      logoSrc,
+      qrSrc,
+    })
+    if (!openPrintWindow(html, 'width=420,height=760')) {
+      notify('error', t('Allow pop-ups in your browser to print the receipt.', 'សូមអនុញ្ញាតផ្ទាំងលោត (pop-up) ក្នុងកម្មវិធីរុករក ដើម្បីបោះពុម្ពវិក្កយបត្រ។'))
     }
-
-    const itemRows = order.items.map((item) => {
-      const notes: string[] = []
-      if (item.sugar_level != null) notes.push(t(`Sugar ${escapeHtml(item.sugar_level)}%`, `ស្ករ ${escapeHtml(item.sugar_level)}%`))
-      if (item.notes) notes.push(escapeHtml(item.notes))
-      const noteHtml = notes.length
-        ? `<div class="item-note">${notes.join(' · ')}</div>`
-        : ''
-      return `
-        <div class="item-row">
-          <span class="item-qty">${escapeHtml(item.quantity)}×</span>
-          <div class="item-name">
-            <span>${escapeHtml(item.name_en)}</span>
-            <span class="item-km">${escapeHtml(item.name_km)}</span>
-            ${noteHtml}
-          </div>
-          <span class="item-price">$${(item.price != null ? item.price * item.quantity : 0).toFixed(2)}</span>
-        </div>`
-    }).join('')
-
-    const subtotal = order.items.reduce(
-      (sum, it) => sum + (it.price != null ? it.price * it.quantity : 0),
-      0
-    )
-
-    const qrSection = resolvedQrDataUrl
-      ? `<div class="qr-block">
-           <img src="${resolvedQrDataUrl}" alt="${escapeHtml(t('Payment QR code', 'កូដ QR សម្រាប់ទូទាត់'))}" class="qr-img" />
-           <p class="qr-label">${escapeHtml(t('Scan to pay', 'ស្កេនដើម្បីទូទាត់'))}</p>
-         </div>`
-      : ''
-
-    const html = `<!DOCTYPE html>
-<html lang="${lang}">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(t('Receipt', 'វិក្កយបត្រ'))} #${shortId}</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: 'Courier New', Courier, 'Noto Sans Khmer', 'Khmer UI', monospace;
-      font-size: 13px;
-      color: #111;
-      background: #fff;
-      width: 340px;
-      margin: 0 auto;
-      padding: 24px 20px 32px;
-    }
-
-    /* ── Header ── */
-    .header { text-align: center; margin-bottom: 18px; }
-    .shop-label {
-      font-size: 11px;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: #666;
-      margin-bottom: 6px;
-    }
-    .order-id {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      margin-bottom: 4px;
-    }
-    .table-name {
-      font-size: 13px;
-      color: #444;
-    }
-
-    /* ── Dividers ── */
-    .divider-solid { border: none; border-top: 1px solid #222; margin: 12px 0; }
-    .divider-dash  { border: none; border-top: 1px dashed #bbb; margin: 10px 0; }
-
-    /* ── Meta row ── */
-    .meta {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: #555;
-      margin-bottom: 14px;
-    }
-
-    /* ── Items ── */
-    .items-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: #888;
-      padding-bottom: 6px;
-    }
-    .items-header .col-price { text-align: right; }
-
-    .item-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 7px 0;
-      border-bottom: 1px dashed #e0e0e0;
-    }
-    .item-qty {
-      min-width: 26px;
-      font-weight: 700;
-      color: #333;
-      padding-top: 1px;
-    }
-    .item-name { flex: 1; }
-    .item-name span { display: block; line-height: 1.4; }
-    .item-km { font-size: 11px; color: #777; }
-    .item-note {
-      font-size: 11px;
-      color: #888;
-      margin-top: 3px;
-      font-style: italic;
-    }
-    .item-price {
-      min-width: 52px;
-      text-align: right;
-      font-weight: 600;
-      padding-top: 1px;
-    }
-
-    /* ── Totals ── */
-    .totals { margin-top: 2px; }
-    .total-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 4px 0;
-      font-size: 12px;
-      color: #444;
-    }
-    .total-row.grand {
-      font-size: 16px;
-      font-weight: 700;
-      color: #111;
-      padding-top: 10px;
-      margin-top: 4px;
-      border-top: 1px solid #222;
-    }
-    .total-row.grand .label { letter-spacing: 0.06em; }
-
-    /* ── QR ── */
-    .qr-block {
-      text-align: center;
-      margin-top: 22px;
-      padding-top: 18px;
-      border-top: 1px dashed #bbb;
-    }
-    .qr-img {
-      width: 150px;
-      height: 150px;
-      object-fit: contain;
-      display: block;
-      margin: 0 auto 8px;
-    }
-    .qr-label {
-      font-size: 11px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: #888;
-    }
-
-    /* ── Footer ── */
-    .footer {
-      text-align: center;
-      margin-top: 20px;
-      font-size: 11px;
-      color: #aaa;
-      letter-spacing: 0.06em;
-    }
-
-    @media print {
-      body { width: 100%; padding: 0; }
-      @page { margin: 12mm 8mm; size: 80mm auto; }
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <p class="shop-label">${escapeHtml(t('Order Receipt', 'វិក្កយបត្រការកុម្ម៉ង់'))}</p>
-    <p class="order-id">#${shortId}</p>
-    <p class="table-name">${escapeHtml(t('Table', 'តុ'))} ${escapeHtml(order.table_id)}</p>
-  </div>
-
-  <hr class="divider-solid" />
-
-  <div class="meta">
-    <span>${dateStr}</span>
-    <span>${timeStr}</span>
-  </div>
-
-  <div class="items-header">
-    <span>${escapeHtml(t('Item', 'មុខម្ហូប'))}</span>
-    <span class="col-price">${escapeHtml(t('Amount', 'ចំនួនទឹកប្រាក់'))}</span>
-  </div>
-
-  <div class="items-list">
-    ${itemRows}
-  </div>
-
-  <div class="totals">
-    <div class="total-row">
-      <span>${escapeHtml(t(`Subtotal (${order.items.length} item${order.items.length !== 1 ? 's' : ''})`, `សរុបរង (${order.items.length} មុខ)`))}</span>
-      <span>$${subtotal.toFixed(2)}</span>
-    </div>
-    <div class="total-row grand">
-      <span class="label">${escapeHtml(t('TOTAL', 'សរុប'))}</span>
-      <span>$${order.total.toFixed(2)}</span>
-    </div>
-  </div>
-
-  ${qrSection}
-
-  <p class="footer">${escapeHtml(t('Thank you!', 'សូមអរគុណ!'))}</p>
-</body>
-</html>`
-
-    const win = window.open('', '_blank', 'width=420,height=700')
-    if (!win) return
-    win.document.open()
-    win.document.write(html)
-    win.document.close()
-    win.focus()
-    // Image is embedded as a data URL so it's already present — print immediately
-    win.print()
   }
 
   // Theme tokens
@@ -519,7 +341,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
             {/* Test chime — icon-only, subtle */}
             <button
               type="button"
-              onClick={() => { if (soundEnabled) playNewOrderChime() }}
+              onClick={() => { if (soundEnabled) void unlockSound().then(playNewOrderChime) }}
               disabled={!soundEnabled}
               title={t('Preview alert sound', 'សាកស្តាប់សំឡេងជូនដំណឹង')}
               aria-label={t('Preview alert sound', 'សាកស្តាប់សំឡេងជូនដំណឹង')}
@@ -566,6 +388,20 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
           ))}
         </div>
 
+        {soundEnabled && !audioReady && (
+          <button type="button" onClick={() => void unlockSound()} className="flex w-full items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-sm font-semibold text-amber-500">
+            <Volume2 size={17} aria-hidden="true" className="shrink-0" />
+            <span className="flex-1">{t('Tap here to turn on new-order sound.', 'ចុចទីនេះ ដើម្បីបើកសំឡេងការកុម្ម៉ង់ថ្មី។')}</span>
+          </button>
+        )}
+
+        {offline && (
+          <p role="status" className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-500">
+            <WifiOff size={17} aria-hidden="true" className="shrink-0" />
+            {t('Connection lost. Showing the last orders · retrying…', 'ការតភ្ជាប់បានដាច់។ កំពុងបង្ហាញការកុម្ម៉ង់ចុងក្រោយ · កំពុងព្យាយាមម្តងទៀត…')}
+          </p>
+        )}
+
         {/* ── Error banner ── */}
         {loadError && (
           <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
@@ -607,7 +443,7 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
                   <div className="divide-y divide-inherit">
                     {grouped[status].length === 0 ? (
                       <p className={`px-4 py-10 text-center text-sm ${textMuted}`}>
-                        {t('No orders in this stage', 'គ្មានការកុម្ម៉ង់នៅដំណាក់កាលនេះទេ')}
+                        {t('No orders', 'គ្មានការកុម្ម៉ង់')}
                       </p>
                     ) : (
                       grouped[status].map((order) => (
@@ -617,6 +453,9 @@ export function KitchenDisplay({ variant = 'kitchen', role, receiptQrUrl }: Kitc
                           status={status}
                           isKitchen={isKitchen}
                           isSelected={selectedOrder?.id === order.id}
+                          canAct={canAdvance(role, status)}
+                          updating={updatingId === order.id}
+                          onAdvance={() => void handleAdvance(order)}
                           onSelect={() =>
                             setSelectedOrder((prev) => prev?.id === order.id ? null : order)
                           }
@@ -690,16 +529,11 @@ function OrderDetailSheet({
 
   const tokens = STATUS_TOKENS[status]
 
-  const isCashier = role === 'cashier'
-  const isChef = role === 'chef'
-  const advanceDisabled =
-    updating ||
-    (isCashier && status !== 'ready') ||
-    (isChef && status === 'ready')
-
-  let advanceTitle: string | undefined
-  if (isCashier && status !== 'ready') advanceTitle = t('Only the kitchen can advance this order', 'មានតែផ្ទះបាយទេ ដែលអាចបន្តការកុម្ម៉ង់នេះ')
-  else if (isChef && status === 'ready') advanceTitle = t('Only the cashier can complete orders', 'មានតែអ្នកគិតលុយទេ ដែលអាចបញ្ចប់ការកុម្ម៉ង់')
+  const allowed = canAdvance(role, status)
+  const advanceDisabled = updating || !allowed
+  const advanceTitle = allowed ? undefined : role === 'chef'
+    ? t('Only the cashier can complete orders', 'មានតែអ្នកគិតលុយទេ ដែលអាចបញ្ចប់ការកុម្ម៉ង់')
+    : t('Only the kitchen can move this order', 'មានតែផ្ទះបាយទេ ដែលអាចបន្តការកុម្ម៉ង់នេះ')
 
   const totalQty = order.items.reduce((s, i) => s + i.quantity, 0)
 
@@ -798,14 +632,8 @@ function OrderDetailSheet({
         {/* Payment summary */}
         <section aria-label={t('Payment summary', 'សេចក្តីសង្ខេបការទូទាត់')} className="rounded-2xl border border-(--bg-border) bg-(--bg-elevated) px-5 py-4 space-y-2">
           <h3 className="mb-3 text-sm font-semibold text-(--text-primary)">{t('Payment Summary', 'សេចក្តីសង្ខេបការទូទាត់')}</h3>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-(--text-secondary)">
-              {t(`Subtotal (${totalQty} item${totalQty !== 1 ? 's' : ''})`, `សរុបរង (${totalQty} មុខ)`)}
-            </span>
-            <span className="font-medium text-(--text-primary)">${order.total.toFixed(2)}</span>
-          </div>
-          <div className="flex items-center justify-between border-t border-(--bg-border) pt-2 text-base font-bold">
-            <span className="text-(--text-primary)">{t('Total', 'សរុប')}</span>
+          <div className="flex items-center justify-between text-base font-bold">
+            <span className="text-(--text-primary)">{t(`Total · ${totalQty} item${totalQty !== 1 ? 's' : ''}`, `សរុប · ${totalQty} មុខ`)}</span>
             <span className="text-(--primary)">${order.total.toFixed(2)}</span>
           </div>
         </section>
@@ -844,10 +672,13 @@ type OrderRowProps = Readonly<{
   status: ActiveOrderStatus
   isKitchen: boolean
   isSelected: boolean
+  canAct: boolean
+  updating: boolean
+  onAdvance: () => void
   onSelect: () => void
 }>
 
-function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowProps) {
+function OrderRow({ order, status, isKitchen, isSelected, canAct, updating, onAdvance, onSelect }: OrderRowProps) {
   const { lang, t } = useI18n()
   const elapsed = formatElapsed(order.created_at, lang)
   const tokens = STATUS_TOKENS[status]
@@ -858,14 +689,17 @@ function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowPr
   const selectedBg = isKitchen ? 'bg-slate-800' : 'bg-(--bg-elevated)'
   const hoverBg = isKitchen ? 'hover:bg-slate-800/60' : 'hover:bg-(--bg-elevated)/60'
   const footerBorder = isKitchen ? 'border-slate-700/60' : 'border-(--bg-border)'
+  const wait = waitTone(order.created_at, status)
+  const waitClass = wait === 'late' ? 'font-semibold text-red-500' : wait === 'slow' ? 'font-semibold text-amber-500' : textMuted
 
   return (
+    <div className={`border-l-4 transition-colors ${tokens.border} ${isSelected ? selectedBg : hoverBg}`}>
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={isSelected}
       aria-label={t(`Order for table ${order.table_id}, ${totalQty} items, ${elapsed}`, `ការកុម្ម៉ង់សម្រាប់តុ ${order.table_id}, ${totalQty} មុខ, ${elapsed}`)}
-      className={`w-full border-l-4 text-left transition-colors ${tokens.border} ${isSelected ? selectedBg : hoverBg}`}
+      className="w-full text-left"
     >
       <div className="flex items-start justify-between gap-2 px-4 pb-1.5 pt-3.5">
         <div className="min-w-0">
@@ -878,7 +712,7 @@ function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowPr
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tokens.pill}`}>
             {t(tokens.pillText)}
           </span>
-          <span className={`flex items-center gap-1 text-xs ${textMuted}`}>
+          <span className={`flex items-center gap-1 text-xs ${waitClass}`}>
             <Clock size={10} aria-hidden="true" />
             {elapsed}
           </span>
@@ -892,13 +726,20 @@ function OrderRow({ order, status, isKitchen, isSelected, onSelect }: OrderRowPr
         </p>
       </div>
 
-      <div className={`flex items-center justify-between border-t px-4 py-2 text-xs ${footerBorder} ${textMuted}`}>
-        <span>{t(`${totalQty} item${totalQty !== 1 ? 's' : ''}`, `${totalQty} មុខ`)}</span>
-        <div className="flex items-center gap-1.5">
+    </button>
+      <div className={`flex items-center justify-between gap-2 border-t px-4 py-2 text-xs ${footerBorder} ${textMuted}`}>
+        <button type="button" onClick={onSelect} className="flex min-w-0 items-center gap-1.5 text-left">
+          <span>{t(`${totalQty} item${totalQty !== 1 ? 's' : ''}`, `${totalQty} មុខ`)}</span>
+          <span aria-hidden="true">·</span>
           <span className={`font-semibold ${textPrimary}`}>${order.total.toFixed(2)}</span>
           <ChevronRight size={13} className="opacity-40" aria-hidden="true" />
-        </div>
+        </button>
+        {canAct && <button type="button" onClick={onAdvance} disabled={updating}
+          aria-label={t(`${ACTION_LABELS[status].en}: table ${order.table_id}`, `${ACTION_LABELS[status].km}៖ តុ ${order.table_id}`)}
+          className={`inline-flex min-h-10 min-w-20 shrink-0 items-center justify-center rounded-lg px-3 text-xs font-semibold transition disabled:opacity-50 ${tokens.action} ${tokens.actionText}`}>
+          {updating ? <RefreshCw size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : t(ACTION_LABELS[status])}
+        </button>}
       </div>
-    </button>
+    </div>
   )
 }

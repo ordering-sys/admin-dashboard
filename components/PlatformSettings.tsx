@@ -1,14 +1,17 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Building2, CalendarDays, DoorClosed, DoorOpen, Info, Mail, Settings2, ShieldCheck } from 'lucide-react'
+import { Building2, CalendarDays, DoorClosed, DoorOpen, Headset, Info, Mail, Settings2, ShieldCheck } from 'lucide-react'
 import { PlatformForm } from '@/components/PlatformForm'
-import { savePlatformRecord } from '@/app/platform/actions'
+import { savePlatformRecord, saveSupportContact } from '@/app/platform/actions'
 import type { FormField } from '@/lib/platform-schema'
 import { useI18n } from '@/components/LanguageProvider'
 import { Badge, Metric, PageHeading, card } from '@/components/platform/PlatformUi'
 
-export type SettingsRow = { id: string; name: string; support_email: string; trial_days: number; onboarding: string }
+export type SettingsRow = { id: string; name: string; support_email: string; trial_days: number; onboarding: string
+  support_phone: string; support_telegram: string
+  /** False until database/SUPPORT-CONTACT-SETUP.sql adds the phone and Telegram columns. */
+  contactReady: boolean }
 
 export function PlatformSettings({ settings, fields, guide }: { settings: SettingsRow | null; fields: FormField[]; guide: ReactNode }) {
   const { t } = useI18n()
@@ -41,7 +44,22 @@ export function PlatformSettings({ settings, fields, guide }: { settings: Settin
         </div>
       </section>
 
-      <aside className="grid gap-4 lg:sticky lg:top-24">
+      {settings && <section className={`${card} lg:col-start-1`} aria-labelledby="contact-title">
+        <div className="flex items-center gap-3 border-b border-(--bg-border) px-5 py-4 sm:px-6">
+          <span className="grid size-9 place-items-center rounded-xl bg-(--primary-glow) text-(--primary)"><Headset size={17} aria-hidden /></span>
+          <div><h2 id="contact-title" className="text-base font-semibold">{t('Owner support contact', 'ទំនាក់ទំនងជំនួយសម្រាប់ម្ចាស់ហាង')}</h2>
+            <p className="text-xs text-(--text-secondary)">{t('Shown in the Upgrade and Renew box, with the support email.', 'បង្ហាញក្នុងប្រអប់ ដំឡើង និង បន្ត ជាមួយអ៊ីមែលជំនួយ។')}</p></div>
+        </div>
+        <div className="max-w-2xl p-5 sm:p-6">
+          {settings.contactReady ? <PlatformForm action={saveSupportContact} values={{ support_phone: settings.support_phone, support_telegram: settings.support_telegram }} label={t('Save contact', 'រក្សាទុកទំនាក់ទំនង')} fields={[
+            { name: 'support_phone', label: { en: 'Phone (optional)', km: 'ទូរស័ព្ទ (ស្រេចចិត្ត)' } },
+            { name: 'support_telegram', label: { en: 'Telegram username (optional), e.g. @yourshop', km: 'ឈ្មោះ Telegram (ស្រេចចិត្ត) ឧ. @yourshop' } },
+          ]} />
+            : <p className="rounded-xl bg-(--bg-elevated) p-4 text-sm leading-6 text-(--text-secondary)">{t('To add phone and Telegram, run', 'ដើម្បីបន្ថែមទូរស័ព្ទ និង Telegram សូមដំណើរការ')} <code className="font-semibold text-(--text-primary)">database/SUPPORT-CONTACT-SETUP.sql</code> {t('in Supabase, then reload.', 'នៅក្នុង Supabase រួចផ្ទុកឡើងវិញ។')}</p>}
+        </div>
+      </section>}
+
+      <aside className="grid gap-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <section className={`${card} p-5`} aria-labelledby="onboarding-title">
           <div className="flex items-center justify-between gap-3">
             <h2 id="onboarding-title" className="text-sm font-semibold">{t('Onboarding status', 'ស្ថានភាពការចុះឈ្មោះ')}</h2>

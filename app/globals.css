@@ -123,7 +123,7 @@ input, select, textarea {
 .admin-sidebar-tools { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 8px; margin: 0 6px 8px; }
 .admin-sidebar-tools > span { color: var(--text-primary); font-size: 13px; font-weight: 600; letter-spacing: -.015em; }
 .admin-sidebar-collapse { background: transparent; border-color: transparent; }
-.admin-sidebar-label { font-size: 10px; font-weight: 600; letter-spacing: .11em; text-transform: uppercase; color: var(--text-secondary); padding: 0 12px; margin: 0 0 8px; }
+.admin-sidebar-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); padding: 0 12px; margin: 0 0 8px; }
 .admin-nav { display: flex; flex-direction: column; justify-content: flex-start; flex: 1; min-height: 0; gap: 15px; overflow-y: auto; overflow-x: hidden; padding: 4px; margin: -4px; }
 .admin-nav-group { display: grid; flex-shrink: 0; gap: 3px; }
 .admin-nav-link { position: relative; display: flex; gap: 12px; align-items: center; padding: 7px 10px; min-height: 48px; border: 1px solid transparent; border-radius: 11px; color: var(--text-secondary); transition: background .18s, border-color .18s, color .18s; }
@@ -150,7 +150,7 @@ input, select, textarea {
 .admin-store-card strong { display: block; font-size: 11px; font-weight: 600; }
 .admin-store-card small { display: block; color: var(--text-secondary); font-size: 10px; }
 .admin-store-card > svg { margin-left: auto; color: var(--text-secondary); }
-.admin-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: var(--primary); font-size: 9px; letter-spacing: .17em; font-weight: 700; }
+.admin-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: var(--primary); font-size: 12px; font-weight: 600; }
 .admin-account-label { margin: 22px 0 10px; padding-inline: 4px; }
 .admin-profile { display: flex; align-items: center; gap: 10px; background: var(--bg-elevated); border: 1px solid var(--bg-border); border-radius: 13px; padding: 10px; }
 .admin-avatar { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; background: var(--fresh-glow); color: var(--fresh); border: 1px solid color-mix(in srgb, var(--fresh) 20%, transparent); border-radius: 12px; font-weight: 600; }
@@ -234,7 +234,7 @@ input, select, textarea {
 .admin-workspace input[type='file']::file-selector-button { background: var(--primary-glow); color: var(--primary); border: 0; border-radius: 6px; padding: 7px 12px; margin-right: 12px; }
 .admin-workspace :is(.bg-amber-900, .bg-amber-600) { background: linear-gradient(135deg, var(--primary-light), var(--primary-dark)); color: var(--text-invert); border: 0; box-shadow: 0 4px 15px var(--primary-glow); }
 .admin-workspace :is(.bg-amber-900, .bg-amber-600):hover { filter: brightness(1.08); }
-.admin-workspace table { font-size: 12px; }.admin-workspace th { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.admin-workspace table { font-size: 12px; }.admin-workspace th { font-size: 12px; color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
 .admin-workspace td { vertical-align: middle; }.admin-workspace tbody tr:hover { background: var(--bg-hover); }
 .admin-workspace label { font-size: 12px; font-weight: 500; gap: 7px; }
 .admin-workspace form { border: 1px solid var(--bg-border); border-radius: 16px; }
@@ -373,7 +373,7 @@ input, select, textarea {
 
 
 /* Rounded navigation inspired by the compact dashboard layout. */
-.admin-sidebar-label { padding-left: 14px; margin-bottom: 6px; font-size: 10px; font-weight: 600; letter-spacing: .1em; opacity: .75; }
+.admin-sidebar-label { padding-left: 14px; margin-bottom: 6px; font-size: 12px; font-weight: 600; opacity: .75; }
 .admin-nav { gap: 18px; }
 .admin-nav-group { gap: 2px; }
 .admin-nav-link { min-height: 48px; gap: 14px; padding: 4px 12px 4px 5px; border: 0; border-radius: 999px; }
@@ -408,9 +408,24 @@ input, select, textarea {
 .admin-subscription-banner { display: flex; align-items: center; gap: 10px; margin: 16px 38px 0; padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.5; border: 1px solid; }
 .admin-subscription-banner svg { flex-shrink: 0; }
 .admin-subscription-banner[data-tone="warning"] { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, transparent); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.admin-subscription-banner[data-tone="info"] { color: var(--text-primary); border-color: var(--bg-border); background: var(--bg-card); }
+.admin-subscription-banner[data-tone="info"] > svg { color: var(--primary); }
+.admin-banner-action { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 9px; background: var(--primary); font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.admin-banner-action, .admin-banner-action svg { color: var(--text-invert); }
+.admin-subscription-banner[data-tone="danger"] .admin-banner-action { background: var(--danger); }
+.admin-subscription-banner .admin-banner-action:hover { filter: brightness(1.1); }
+.admin-banner-close { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--text-secondary); }
+.admin-banner-close:hover { background: var(--bg-elevated); color: var(--text-primary); }
+@media (max-width: 520px) { .admin-subscription-banner { flex-wrap: wrap; font-size: 13px; } .admin-banner-action { margin-left: 27px; } }
 .admin-subscription-banner[data-tone="danger"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 @media (max-width: 1100px) { .admin-subscription-banner { margin-inline: 24px; } }
 @media (max-width: 767px) { .admin-subscription-banner { margin-inline: 16px; } }
+/* Platform notices (NoticeBanner): headline plus optional details. */
+.admin-notice { align-items: flex-start; }
+.admin-notice > svg { margin-top: 3px; }
+.admin-notice .admin-banner-close { margin: -6px -6px -6px 0; }
+.admin-notice-body { margin-top: 2px; font-weight: 400; white-space: pre-line; overflow-wrap: anywhere; }
+.admin-subscription-banner.admin-notice + .admin-subscription-banner { margin-top: 8px; }
 
 /* Sign-in validation stays attached to its field instead of using browser popups. */
 .admin-workspace .admin-auth-input { min-height: 48px; width: 100%; }

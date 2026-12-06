@@ -5,7 +5,7 @@ import { CheckCircle2, UserPlus, X } from 'lucide-react'
 import { CreateUserForm } from './CreateUserForm'
 import { useI18n } from '@/components/LanguageProvider'
 
-export function CreateUserModal({ canCreateAdmin = false }: { canCreateAdmin?: boolean }) {
+export function CreateUserModal({ canCreateAdmin = false, onBlocked }: { canCreateAdmin?: boolean; /** Set when the plan is full: the button calls this instead of opening the form. */ onBlocked?: () => void }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -32,7 +32,7 @@ export function CreateUserModal({ canCreateAdmin = false }: { canCreateAdmin?: b
   }
 
   return <div className="flex flex-col items-start gap-3 sm:items-end">
-    <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => { setCreated(false); setOpen(true) }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-(--primary) px-5 py-3 text-sm font-semibold text-(--text-invert) transition-[filter] hover:brightness-110">
+    <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => { if (onBlocked) { onBlocked(); return } setCreated(false); setOpen(true) }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-(--primary) px-5 py-3 text-sm font-semibold text-(--text-invert) transition-[filter] hover:brightness-110">
       <UserPlus size={18} aria-hidden="true" /> {t('Create staff member', 'បង្កើតបុគ្គលិក')}
     </button>
     {created && <p role="status" className="flex items-center gap-2 text-sm text-(--fresh)"><CheckCircle2 size={17} aria-hidden="true" />{t('Staff member created successfully.', 'បានបង្កើតបុគ្គលិកដោយជោគជ័យ។')}</p>}

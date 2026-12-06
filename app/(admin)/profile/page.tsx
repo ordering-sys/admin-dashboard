@@ -5,8 +5,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { SettingsCard, SettingsHeader } from '@/components/SettingsCard'
 import { SettingsTabs } from '@/components/SettingsTabs'
 import { ProfileForm } from './profile-form'
+import { SignOutDevicesForm } from './sign-out-devices-form'
 import { ShopNameForm } from './shop-name-form'
 import { ReceiptQrForm } from './receipt-qr-form'
+import { ReceiptDesignForm } from './receipt-design-form'
+import { loadReceiptConfig } from '@/lib/receipt-server'
 import { getT } from '@/lib/i18n-server'
 
 export default async function ProfilePage() {
@@ -20,6 +23,7 @@ export default async function ProfilePage() {
   const { data: restaurant } = await db.from('platform_restaurants')
     .select('receipt_qr_url').eq('id', actor.restaurantId).maybeSingle()
   const receiptQrUrl = (restaurant as { receipt_qr_url?: string | null } | null)?.receipt_qr_url ?? null
+  const receipt = await loadReceiptConfig(actor.restaurantId)
 
   return <div className="mx-auto max-w-6xl space-y-5 text-(--text-primary)">
     <SettingsHeader icon={UserRound} overline={t('ACCOUNT SETTINGS', 'ការកំណត់គណនី')} title={t('My profile', 'ប្រវត្តិរូបរបស់ខ្ញុំ')} description={t('Your account and shop details.', 'ព័ត៌មានគណនី និងហាងរបស់អ្នក។')} />
@@ -39,12 +43,22 @@ export default async function ProfilePage() {
           <SettingsCard id="personal-information" title={t('Personal information', 'ព័ត៌មានផ្ទាល់ខ្លួន')} description={t('Update the name associated with your account.', 'ធ្វើបច្ចុប្បន្នភាពឈ្មោះដែលភ្ជាប់នឹងគណនីរបស់អ្នក។')}>
             <ProfileForm name={account.name ?? ''} email={account.email ?? ''} />
           </SettingsCard>
+          <div className="lg:col-span-2"><SettingsCard id="signed-in-devices" title={t('Signed-in devices', 'ឧបករណ៍ដែលបានចូល')} description={t('Where your account is signed in.', 'កន្លែងដែលគណនីរបស់អ្នកបានចូល។')}>
+            <SignOutDevicesForm />
+          </SettingsCard></div>
         </div>,
         shop: <div className="grid items-start gap-5 lg:grid-cols-2">
           <SettingsCard id="shop-information" title={t('Shop name', 'ឈ្មោះហាង')} description={t('Shown to staff and on your guest website.', 'បង្ហាញដល់បុគ្គលិក និងនៅលើគេហទំព័រភ្ញៀវ។')}>
             <ShopNameForm name={actor.restaurantName ?? ''} />
           </SettingsCard>
-          <SettingsCard id="receipt-qr" title={t('Receipt QR code', 'កូដ QR វិក្កយបត្រ')} description={t('Printed at the bottom of every ticket.', 'បោះពុម្ពនៅខាងក្រោមប័ណ្ណនីមួយៗ។')}>
+        </div>,
+        receipt: <div className="grid items-start gap-5">
+          <SettingsCard id="receipt-design" overflowVisible title={t('Receipt design', 'ការរចនាវិក្កយបត្រ')} description={t('Make the printed receipt your own. Changes show in the preview straight away and apply to the next print.', 'រចនាវិក្កយបត្រដែលបោះពុម្ពតាមចិត្តអ្នក។ ការផ្លាស់ប្តូរបង្ហាញក្នុងការមើលជាមុនភ្លាមៗ ហើយអនុវត្តនៅការបោះពុម្ពបន្ទាប់។')}>
+            {receipt.ready
+              ? <ReceiptDesignForm initial={receipt.settings} defaults={receipt.defaults} shopName={actor.restaurantName ?? ''} logoUrl={receipt.logoUrl} qrUrl={receiptQrUrl} />
+              : <p role="alert" className="text-sm text-(--danger)">{t('Unavailable. Apply RECEIPT-DESIGN-SETUP.sql and refresh.', 'មិនអាចប្រើបានទេ។ សូមអនុវត្ត RECEIPT-DESIGN-SETUP.sql ហើយផ្ទុកឡើងវិញ។')}</p>}
+          </SettingsCard>
+          <SettingsCard id="receipt-qr" title={t('Payment QR code', 'កូដ QR ទូទាត់')} description={t('Your KHQR or bank QR, printed at the bottom of every receipt.', 'KHQR ឬ QR ធនាគាររបស់អ្នក បោះពុម្ពនៅខាងក្រោមវិក្កយបត្រនីមួយៗ។')}>
             <ReceiptQrForm currentUrl={receiptQrUrl} />
           </SettingsCard>
         </div>,

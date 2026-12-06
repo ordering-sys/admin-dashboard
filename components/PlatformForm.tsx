@@ -3,10 +3,16 @@
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { useConfirm } from '@/components/platform/PlatformUi'
+import { collectFieldErrors } from '@/lib/form-validation'
 import { optionLabel, type FormField, type FormState } from '@/lib/platform-schema'
 import { useI18n } from '@/components/LanguageProvider'
 import { Select, type SelectOption } from '@/components/Select'
 import { DatePicker } from '@/components/DatePicker'
+import { PasswordInput } from '@/components/PasswordInput'
+
+/** Lets password managers fill the current password and suggest a new one (HTML autocomplete keywords, not secrets). */
+// safe-anything:ignore secret.hardcoded-password
+const passwordAutocomplete = (name: string) => (name.startsWith('current_') ? 'current-password' : 'new-password')
 
 export function PlatformForm({ action, fields, values = {}, lookups = {}, label, disabled = false, tone = 'primary', confirmMessage }: {
   action: (state: FormState, data: FormData) => Promise<FormState>
@@ -29,18 +35,7 @@ export function PlatformForm({ action, fields, values = {}, lookups = {}, label,
   // Our own inline messages replace the browser's validation bubbles.
   const [errors, setErrors] = useState<Record<string, string>>({})
   const validate = (form: HTMLFormElement) => {
-    const next: Record<string, string> = {}
-    let first: HTMLElement | null = null
-    for (const el of Array.from(form.elements)) {
-      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || !el.name || el.type === 'hidden' || el.validity.valid) continue
-      const v = el.validity
-      next[el.name] = v.valueMissing ? t('This field is required.', 'ត្រូវបំពេញប្រអប់នេះ។')
-        : v.tooShort ? t(`Use at least ${el.minLength} characters.`, `សូមប្រើយ៉ាងហោចណាស់ ${el.minLength} តួអក្សរ។`)
-        : v.typeMismatch ? t('Enter a valid email address.', 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។')
-        : v.rangeUnderflow || v.rangeOverflow ? t('This number is out of range.', 'លេខនេះលើសដែនកំណត់។')
-        : t('Check this value.', 'សូមពិនិត្យតម្លៃនេះ។')
-      first ??= el
-    }
+    const { errors: next, first } = collectFieldErrors(form, t)
     setErrors(next)
     first?.focus()
     return !first
@@ -66,8 +61,9 @@ export function PlatformForm({ action, fields, values = {}, lookups = {}, label,
           initial={lookups[field.name] ? String(values[field.name] ?? '') : String(values[field.name] ?? field.options?.[0] ?? '')}
           placeholder={t(`Choose ${field.label.en.toLowerCase()}`, `ជ្រើសរើស${field.label.km}`)}
           options={lookups[field.name] ? lookups[field.name].map(row => ({ value: row.id, label: row.name })) : (field.options ?? []).map(option => ({ value: option, label: t(optionLabel(option)) }))}
-          onChange={field.name === 'offering_type' ? setOfferingType : undefined} /> : field.type === 'date' ? <FormDate name={field.name} label={t(field.label)} initial={String(values[field.name] ?? '')} /> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={String(values[field.name] ?? '')} required={field.required} maxLength={4000} rows={3} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} /> :
-          <input name={field.name} type={field.type ?? 'text'} defaultValue={String(values[field.name] ?? '')} required={field.required} min={field.min} max={field.max} step={['monthly_price', 'price'].includes(field.name) ? '0.01' : '1'} minLength={field.type === 'password' ? 8 : undefined} maxLength={field.type === 'password' ? 72 : field.type === 'number' ? undefined : 200} autoComplete={field.type === 'password' ? 'new-password' : undefined} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} />}
+          onChange={field.name === 'offering_type' ? setOfferingType : undefined} /> : field.type === 'date' ? <FormDate name={field.name} label={t(field.label)} initial={String(values[field.name] ?? '')} /> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={String(values[field.name] ?? '')} required={field.required} maxLength={4000} rows={3} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} /> : field.type === 'password' ?
+          <PasswordInput name={field.name} required={field.required} minLength={8} maxLength={72} autoComplete={passwordAutocomplete(field.name)} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} /> :
+          <input name={field.name} type={field.type ?? 'text'} defaultValue={String(values[field.name] ?? '')} required={field.required} min={field.min} max={field.max} step={['monthly_price', 'price'].includes(field.name) ? '0.01' : '1'} maxLength={field.type === 'number' ? undefined : 200} aria-invalid={errors[field.name] ? true : undefined} className={`${fieldClass} ${errors[field.name] ? 'border-(--danger)' : ''}`} />}
         {errors[field.name] && <span role="alert" className="text-xs font-medium text-(--danger)">{errors[field.name]}</span>}
       </label>)}
       <button className={`min-h-11 rounded-lg px-4 py-2 text-sm font-semibold text-(--text-invert) ${tone === 'danger' ? 'bg-(--danger)' : 'bg-(--primary)'}`}>{pending ? (tone === 'danger' ? t('Working…', 'កំពុងដំណើរការ…') : t('Saving…', 'កំពុងរក្សាទុក…')) : label ?? t('Save changes', 'រក្សាទុកការផ្លាស់ប្តូរ')}</button>

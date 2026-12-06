@@ -56,7 +56,7 @@ export function PlatformPlans({ plans, pricingUrl, styleReady, perksReady }: { p
   return <div className={base.page}>
     <header className={base.heading}>
       <div>
-        <span className="admin-eyebrow">{t('BUSINESS', 'អាជីវកម្ម')}</span>
+        <span className="admin-eyebrow">{t('Business', 'អាជីវកម្ម')}</span>
         <h1>{t('Plans & services', 'គម្រោង និងសេវាកម្ម')}</h1>
         <p>{t('What restaurants pay for. Published offers appear on your public Plans page; table and staff allowances are enforced for every subscribed shop.', 'អ្វីដែលភោជនីយដ្ឋានបង់ប្រាក់។ ការផ្តល់ជូនដែលបានផ្សព្វផ្សាយបង្ហាញលើទំព័រគម្រោងសាធារណៈ ហើយចំនួនតុ និងបុគ្គលិកត្រូវបានកំណត់សម្រាប់ហាងនីមួយៗដែលបានជាវ។')}</p>
       </div>

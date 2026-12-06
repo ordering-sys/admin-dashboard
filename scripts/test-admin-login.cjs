@@ -23,6 +23,7 @@ async function main() {
     '@/lib/roles': roles,
   })
   const authorize = authOptions.providers[0].authorize
+  // bcrypt is stubbed above, so this is a dummy value, not a real credential. safe-anything:ignore
   const credentials = { email: '  OWNER@EXAMPLE.COM ', password: 'valid-password' }
   state.user = { id: 'admin-id', name: 'Owner', email: 'owner@example.com', role: 'admin', password_hash: 'hash', active: true }
   assert.equal((await authorize(credentials)).role, 'admin', 'legacy admins can sign in without a restaurant assignment')

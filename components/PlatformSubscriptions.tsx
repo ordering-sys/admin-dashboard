@@ -103,7 +103,7 @@ export function PlatformSubscriptions({ rows, fields, lookups, today, guide }: {
       <aside className="hidden gap-6 xl:sticky xl:top-24 xl:grid">
         <section className={`${card} p-6`} aria-labelledby="add-subscription">
           <h2 id="add-subscription" className="text-base font-semibold">{t('Add subscription', 'បន្ថែមការជាវ')}</h2>
-          <p className="mb-5 mt-1 text-xs leading-5 text-(--text-secondary)">{t('Only monthly system plans can be assigned. Invoice add-on services separately.', 'អាចកំណត់បានតែគម្រោងប្រព័ន្ធប្រចាំខែប៉ុណ្ណោះ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។')}</p>
+          <p className="mb-5 mt-1 text-xs leading-5 text-(--text-secondary)">{t('Only monthly or yearly system plans can be assigned. Invoice add-on services separately.', 'អាចកំណត់បានតែគម្រោងប្រព័ន្ធប្រចាំខែ ឬប្រចាំឆ្នាំប៉ុណ្ណោះ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។')}</p>
           {createForm}
         </section>
       </aside>
@@ -168,16 +168,16 @@ function RenewForm({ id, restaurant }: { id: string; restaurant: string }) {
     void ask({
       icon: RefreshCw,
       title: t(`Renew ${restaurant}?`, `បន្ត ${restaurant}?`),
-      message: t('This records one paid month and moves the period end forward. It does not charge any payment method.', 'វាកត់ត្រាការទូទាត់មួយខែ ហើយពន្យារថ្ងៃបញ្ចប់។ វាមិនកាត់ប្រាក់ពីវិធីទូទាត់ណាមួយទេ។'),
-      confirmLabel: t('Renew one month', 'បន្តមួយខែ'),
+      message: t('This records one paid billing period (a month, or a year for yearly plans) and moves the period end forward. It does not charge any payment method.', 'វាកត់ត្រាការទូទាត់មួយរយៈពេល (មួយខែ ឬមួយឆ្នាំសម្រាប់គម្រោងប្រចាំឆ្នាំ) ហើយពន្យារថ្ងៃបញ្ចប់។ វាមិនកាត់ប្រាក់ពីវិធីទូទាត់ណាមួយទេ។'),
+      confirmLabel: t('Renew one period', 'បន្តមួយរយៈពេល'),
     }).then(ok => { if (ok) { confirmed.current = true; form.requestSubmit() } })
   }} className="grid gap-3">
-    <p className="text-sm font-semibold">{t('Record a payment · +1 month', 'កត់ត្រាការទូទាត់ · +1 ខែ')}</p>
+    <p className="text-sm font-semibold">{t('Record a payment · +1 month (yearly plans +1 year)', 'កត់ត្រាការទូទាត់ · +1 ខែ (គម្រោងប្រចាំឆ្នាំ +1 ឆ្នាំ)')}</p>
     <p className="-mt-2 text-xs leading-5 text-(--text-secondary)">{t('Extends from the current end date, or from today if it has passed, and sets the status to Active.', 'ពន្យារពីថ្ងៃបញ្ចប់បច្ចុប្បន្ន ឬពីថ្ងៃនេះ ប្រសិនបើវាបានកន្លងផុត ហើយកំណត់ស្ថានភាពជា សកម្ម។')}</p>
     <label className="grid gap-1.5 text-xs font-semibold">{t('Invoice or payment reference (optional)', 'លេខយោងវិក្កយបត្រ ឬការទូទាត់ (ស្រេចចិត្ត)')}
       <input name="billing_reference" maxLength={200} disabled={pending} autoComplete="off" className="min-h-11 w-full rounded-lg border border-(--bg-border) bg-(--bg-card) px-3 py-2 text-sm font-normal" />
     </label>
-    <button disabled={pending} className={`${primaryButton} min-h-11`}><RefreshCw size={15} aria-hidden className={pending ? 'animate-spin motion-reduce:animate-none' : ''} />{pending ? t('Saving…', 'កំពុងរក្សាទុក…') : t('Renew one month', 'បន្តមួយខែ')}</button>
+    <button disabled={pending} className={`${primaryButton} min-h-11`}><RefreshCw size={15} aria-hidden className={pending ? 'animate-spin motion-reduce:animate-none' : ''} />{pending ? t('Saving…', 'កំពុងរក្សាទុក…') : t('Renew one period', 'បន្តមួយរយៈពេល')}</button>
     {state.error && <p role="alert" className="text-sm text-(--danger)">{state.error}</p>}
     {state.success && <p role="status" className="text-sm text-(--fresh)">{state.success}</p>}
     {confirmDialog}

@@ -2,25 +2,21 @@
 
 import bcrypt from 'bcryptjs'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
+import { checkLogin, loginClientIp, recordLoginFailure } from '@/lib/login-limit'
+import { writeAudit } from '@/lib/platform-audit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePlatformOwner, isPlatformSection, platformSections, platformToday, usableSubscriptionStatuses, type Field } from '@/lib/platform'
 import type { FormState } from '@/lib/platform-schema'
 import { getT } from '@/lib/i18n-server'
 import { isPerk } from '@/lib/perks'
+import { SUBSCRIPTION_GRACE_DAYS } from '@/lib/subscription'
+import { normalizePhone, normalizeTelegram } from '@/lib/support-contact'
 import { isFeatureStatus } from '@/lib/feature-status-shared'
 import { adminMainDomain, adminSubdomainRoot } from '@/lib/admin-domains'
 import { addVercelDomain, removeVercelDomain } from '@/lib/vercel-domains'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/**
- * Adds an audit entry for changes made outside platform_write, in the same shape it uses.
- * Best effort: the change itself has already succeeded, so a failed entry is logged, not raised.
- */
-async function writeAudit(db: ReturnType<typeof createAdminClient>, actorId: string, entity: string, recordId: string, reason: string, before: Record<string, unknown>, after: Record<string, unknown>) {
-  const { data: me } = await db.from('admin_users').select('email').eq('id', actorId).maybeSingle()
-  const { error } = await db.from('platform_audit_logs').insert({ actor_id: actorId, actor_email: me?.email ?? null, entity, record_id: recordId, action: 'updated', reason, before_data: before, after_data: after })
-  if (error) console.error('Audit entry not saved:', { entity, recordId, message: error.message })
-}
 
 const PLAN_STYLE_DEFAULTS: Record<string, string> = { card_style: 'standard', accent: '#d98a2b', perks: '' }
 
@@ -68,7 +64,7 @@ export async function savePlatformRecord(section: string, id: string | null, _st
     const raw = form.get(field.name) ?? (section === 'plans' ? PLAN_STYLE_DEFAULTS[field.name] ?? null : null)
     if (typeof raw !== 'string') return { error: t(`Enter ${label.en}.`, `សូមបញ្ចូល${label.km}។`) }
     const value = raw.trim()
-    if ((field.required && !value) || value.length > (field.type === 'textarea' ? 4000 : 200)) return { error: t(`Check ${label.en}.`, `សូមពិនិត្យ${label.km}។`) }
+    if ((field.required && !value) || value.length > (field.maxLength ?? (field.type === 'textarea' ? 4000 : 200))) return { error: t(`Check ${label.en}.`, `សូមពិនិត្យ${label.km}។`) }
     if (field.options && !field.options.includes(value)) return { error: t(`Choose a valid ${label.en}.`, `សូមជ្រើសរើស${label.km}ត្រឹមត្រូវ។`) }
     if (field.source && !uuid.test(value)) return { error: t(`Choose a valid ${label.en}.`, `សូមជ្រើសរើស${label.km}ត្រឹមត្រូវ។`) }
     if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return { error: t('Enter a valid email address.', 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។') }
@@ -80,7 +76,7 @@ export async function savePlatformRecord(section: string, id: string | null, _st
       data[field.name] = number
     } else data[field.name] = value
   }
-  if (section === 'plans' && data.offering_type === 'system' && data.billing_interval !== 'monthly') return { error: t('System plans are paid monthly. Choose Monthly as the payment frequency.', 'គម្រោងប្រព័ន្ធបង់ប្រចាំខែ។ សូមជ្រើសរើស ប្រចាំខែ ជាភាពញឹកញាប់នៃការទូទាត់។') }
+  if (section === 'plans' && data.offering_type === 'system' && data.billing_interval !== 'monthly' && data.billing_interval !== 'yearly') return { error: t('System plans are paid monthly or yearly. Choose Monthly or Yearly as the payment frequency.', 'គម្រោងប្រព័ន្ធបង់ប្រចាំខែ ឬប្រចាំឆ្នាំ។ សូមជ្រើសរើស ប្រចាំខែ ឬ ប្រចាំឆ្នាំ ជាភាពញឹកញាប់នៃការទូទាត់។') }
   const db = createAdminClient()
   if (section === 'settings' && id === null) {
     // Platform settings are a single record: create it once, then edit it.
@@ -91,7 +87,7 @@ export async function savePlatformRecord(section: string, id: string | null, _st
   if (section === 'subscriptions') {
     const { data: plan, error: planError } = await db.from('platform_plans').select('offering_type, billing_interval').eq('id', data.plan_id).maybeSingle()
     if (planError || !plan) return { error: t('Could not verify the plan. Apply the plan pricing database update and try again.', 'មិនអាចផ្ទៀងផ្ទាត់គម្រោងបានទេ។ សូមអនុវត្តការធ្វើបច្ចុប្បន្នភាពមូលដ្ឋានទិន្នន័យតម្លៃគម្រោង ហើយព្យាយាមម្តងទៀត។') }
-    if (plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: t('This subscription form is for monthly system plans. Invoice optional add-on services separately.', 'ទម្រង់ការជាវនេះសម្រាប់គម្រោងប្រព័ន្ធប្រចាំខែ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។') }
+    if (plan.offering_type !== 'system' || plan.billing_interval === 'one_time') return { error: t('This subscription form is for monthly or yearly system plans. Invoice optional add-on services separately.', 'ទម្រង់ការជាវនេះសម្រាប់គម្រោងប្រព័ន្ធប្រចាំខែ ឬប្រចាំឆ្នាំ។ សូមចេញវិក្កយបត្រសេវាបន្ថែមដាច់ដោយឡែក។') }
     const { data: restaurant, error: restaurantError } = await db.from('platform_restaurants').select('id').eq('id', data.restaurant_id).maybeSingle()
     if (restaurantError || !restaurant) return { error: t('Choose a valid restaurant.', 'សូមជ្រើសរើសភោជនីយដ្ឋានត្រឹមត្រូវ។') }
   }
@@ -167,6 +163,28 @@ export async function setClientAdminAccess(id: string, active: boolean, _state: 
 }
 
 /**
+ * Suspends a restaurant (owner and staff are signed out at once and can't sign in; guests can't order)
+ * or reactivates it. Nothing is deleted. The reason is recorded in the audit log and shown to the
+ * owner when they try to sign in.
+ */
+export async function setRestaurantSuspended(id: string, suspend: boolean, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(id)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
+  if (!reason || reason.length > 200) return { error: t('Enter a reason (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុ (មិនលើសពី 200 តួអក្សរ)។') }
+  const db = createAdminClient()
+  const { data: restaurant, error } = await db.from('platform_restaurants').select('status').eq('id', id).maybeSingle()
+  if (error || !restaurant) return { error: t('Restaurant not found.', 'រកមិនឃើញភោជនីយដ្ឋាន។') }
+  if (suspend && restaurant.status === 'suspended') return { success: t('This restaurant is already suspended.', 'ភោជនីយដ្ឋាននេះត្រូវបានផ្អាករួចហើយ។') }
+  if (!suspend && restaurant.status !== 'suspended') return { success: t('This restaurant is not suspended.', 'ភោជនីយដ្ឋាននេះមិនត្រូវបានផ្អាកទេ។') }
+  const { error: writeError } = await db.rpc('platform_write', { p_entity: 'clients', p_id: id, p_actor: actor.id, p_data: { status: suspend ? 'suspended' : 'active' }, p_reason: reason })
+  if (writeError) return { error: suspend ? t('Could not suspend the restaurant.', 'មិនអាចផ្អាកភោជនីយដ្ឋានបានទេ។') : t('Could not reactivate the restaurant.', 'មិនអាចដំណើរការភោជនីយដ្ឋានឡើងវិញបានទេ។') }
+  revalidatePath('/platform', 'layout')
+  return { success: suspend ? t('Restaurant suspended. Its staff are signed out now.', 'បានផ្អាកភោជនីយដ្ឋាន។ បុគ្គលិករបស់វាត្រូវបានចាកចេញឥឡូវនេះ។') : t('Restaurant reactivated. Its staff can sign in again.', 'បានដំណើរការភោជនីយដ្ឋានឡើងវិញ។ បុគ្គលិករបស់វាអាចចូលបានវិញ។') }
+}
+
+/**
  * Turns a restaurant's cashier or chef account on or off. Owner (admin) accounts use
  * setClientAdminAccess. A disabled account is signed out on its next request.
  */
@@ -200,6 +218,79 @@ export async function setStaffAccess(id: string, active: boolean, _state: FormSt
   return { success: active ? t('Account enabled.', 'បានបើកគណនី។') : t('Account disabled. They are signed out now.', 'បានបិទគណនី។ ពួកគេត្រូវបានចាកចេញឥឡូវនេះ។') }
 }
 
+/**
+ * Moves a restaurant's current subscription to another system plan, from the Usage dialog.
+ * Only the plan changes: period end, status and billing reference stay as they are, so no
+ * days are added or lost. New limits apply at once; after a downgrade the extra tables and
+ * staff are locked (lib/plan-lock.ts), never deleted, and unlock again on upgrade.
+ */
+export async function changeRestaurantPlan(restaurantId: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const planId = String(form.get('plan_id') ?? '')
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!uuid.test(restaurantId)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
+  if (!uuid.test(planId)) return { error: t('Choose a plan.', 'សូមជ្រើសរើសគម្រោង។') }
+  if (!reason || reason.length > 200) return { error: t('Enter a reason (up to 200 characters).', 'សូមបញ្ចូលមូលហេតុ (មិនលើសពី 200 តួអក្សរ)។') }
+  const db = createAdminClient()
+  // The same subscription the admin app enforces: usable, newest period end, grace days included.
+  const [{ data: current, error: currentError }, { data: plan, error: planError }] = await Promise.all([
+    db.from('platform_subscriptions').select('id, restaurant_id, plan_id, status, period_end, billing_reference')
+      .eq('restaurant_id', restaurantId).in('status', usableSubscriptionStatuses).gte('period_end', shiftDays(platformToday(), -SUBSCRIPTION_GRACE_DAYS))
+      .order('period_end', { ascending: false }).limit(1).maybeSingle(),
+    db.from('platform_plans').select('id, name, status, offering_type, billing_interval, table_limit, staff_limit').eq('id', planId).maybeSingle(),
+  ])
+  if (currentError || planError) return { error: t('Could not load the subscription. Please try again.', 'មិនអាចផ្ទុកការជាវបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  if (!current) return { error: t('This restaurant has no current subscription. Add one in Subscriptions & billing first.', 'ភោជនីយដ្ឋាននេះគ្មានការជាវបច្ចុប្បន្នទេ។ សូមបន្ថែមនៅ ការជាវ និងវិក្កយបត្រ ជាមុនសិន។') }
+  if (!plan || plan.offering_type !== 'system' || plan.status !== 'active' || !['monthly', 'yearly'].includes(String(plan.billing_interval))) return { error: t('Choose a published system plan.', 'សូមជ្រើសរើសគម្រោងប្រព័ន្ធដែលបានផ្សព្វផ្សាយ។') }
+  if (plan.id === current.plan_id) return { success: t('The restaurant is already on this plan.', 'ភោជនីយដ្ឋាននេះប្រើគម្រោងនេះរួចហើយ។') }
+  const { error: writeError } = await db.rpc('platform_write', {
+    p_entity: 'subscriptions', p_id: current.id, p_actor: actor.id, p_reason: reason,
+    p_data: { restaurant_id: current.restaurant_id, plan_id: plan.id, status: current.status, period_end: current.period_end, billing_reference: current.billing_reference ?? '' },
+  })
+  if (writeError) {
+    console.error('Plan change failed:', writeError)
+    return { error: t('Could not change the plan. Please try again.', 'មិនអាចប្តូរគម្រោងបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  }
+  revalidatePath('/platform', 'layout')
+  return { success: t(`Moved to ${plan.name}. The new limits apply now.`, `បានប្តូរទៅ ${plan.name}។ កម្រិតថ្មីអនុវត្តឥឡូវនេះ។`) }
+}
+
+/** YYYY-MM-DD moved by whole days, in UTC so time zones can't shift the date. */
+function shiftDays(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00Z`)
+  value.setUTCDate(value.getUTCDate() + days)
+  return value.toISOString().slice(0, 10)
+}
+
+/**
+ * Phone and Telegram that restaurant owners see in the Upgrade / Renew box. Separate from the main
+ * settings form because the columns come from SUPPORT-CONTACT-SETUP.sql; audited like other changes.
+ */
+export async function saveSupportContact(_state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  const phone = normalizePhone(String(form.get('support_phone') ?? ''))
+  const telegram = normalizeTelegram(String(form.get('support_telegram') ?? ''))
+  if (phone === null) return { error: t('Enter a phone number like +855 12 345 678.', 'សូមបញ្ចូលលេខទូរស័ព្ទ ដូចជា +855 12 345 678។') }
+  if (telegram === null) return { error: t('Enter a Telegram username like @yourshop (5–32 letters, numbers or _).', 'សូមបញ្ចូលឈ្មោះ Telegram ដូចជា @yourshop (៥–៣២ អក្សរ លេខ ឬ _)។') }
+  const db = createAdminClient()
+  const { data: current, error } = await db.from('platform_settings').select('*').limit(1).maybeSingle()
+  if (error || !current) return { error: t('Save System settings first.', 'សូមរក្សាទុកការកំណត់ប្រព័ន្ធជាមុនសិន។') }
+  if (!('support_phone' in current) || !('support_telegram' in current)) return { error: t('Run database/SUPPORT-CONTACT-SETUP.sql in Supabase first.', 'សូមដំណើរការ database/SUPPORT-CONTACT-SETUP.sql នៅក្នុង Supabase ជាមុនសិន។') }
+  const next = { support_phone: phone || null, support_telegram: telegram || null }
+  const { error: updateError } = await db.from('platform_settings').update(next).eq('id', current.id)
+  if (updateError) {
+    console.error('Support contact save failed:', updateError)
+    return { error: t('Could not save. Please try again.', 'មិនអាចរក្សាទុកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  }
+  await writeAudit(db, actor.id, 'settings', String(current.id), 'Support contact updated',
+    { support_phone: current.support_phone ?? null, support_telegram: current.support_telegram ?? null }, next)
+  revalidatePath('/platform', 'layout')
+  revalidatePath('/', 'layout')
+  return { success: t('Contact saved. Owners see it in the Upgrade box.', 'បានរក្សាទុកទំនាក់ទំនង។ ម្ចាស់ហាងឃើញវានៅក្នុងប្រអប់ដំឡើង។') }
+}
+
 /** Platform-wide status of a guest website feature (custom colours, a theme), from /platform/themes. */
 export async function setFeatureStatus(key: string, status: string): Promise<FormState> {
   const actor = await requirePlatformOwner()
@@ -223,8 +314,15 @@ function addOneMonth(value: string) {
   return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10)
 }
 
+/** Same day next year; 29 Feb becomes 28 Feb. */
+function addOneYear(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year + 1, month, 0)).getUTCDate()
+  return new Date(Date.UTC(year + 1, month - 1, Math.min(day, lastDay))).toISOString().slice(0, 10)
+}
+
 /**
- * Records a paid month: moves the period end forward one month from whichever is later,
+ * Records a paid period: moves the period end forward one month (one year for yearly plans) from whichever is later,
  * the current period end or today, and marks the subscription active. Audited like any edit.
  */
 export async function renewSubscription(id: string, _state: FormState, form: FormData): Promise<FormState> {
@@ -245,11 +343,11 @@ export async function renewSubscription(id: string, _state: FormState, form: For
   const base = /^\d{4}-\d{2}-\d{2}$/.test(current) && current > today ? current : today
   const { error: writeError } = await db.rpc('platform_write', {
     p_entity: 'subscriptions', p_id: id, p_actor: actor.id,
-    p_data: { restaurant_id: row.restaurant_id, plan_id: row.plan_id, status: 'active', period_end: addOneMonth(base), billing_reference: reference || String(row.billing_reference ?? '') },
+    p_data: { restaurant_id: row.restaurant_id, plan_id: row.plan_id, status: 'active', period_end: plan.billing_interval === 'yearly' ? addOneYear(base) : addOneMonth(base), billing_reference: reference || String(row.billing_reference ?? '') },
   })
   if (writeError) return { error: t('Could not renew. Please try again.', 'មិនអាចបន្តបានទេ។ សូមព្យាយាមម្តងទៀត។') }
   revalidatePath('/platform', 'layout')
-  return { success: t('Renewed for one month.', 'បានបន្តមួយខែ។') }
+  return { success: plan.billing_interval === 'yearly' ? t('Renewed for one year.', 'បានបន្តមួយឆ្នាំ។') : t('Renewed for one month.', 'បានបន្តមួយខែ។') }
 }
 
 const supportStatuses = ['open', 'in_progress', 'resolved'] as const
@@ -319,10 +417,18 @@ export async function changeOwnPassword(_state: FormState, form: FormData): Prom
   if (password !== confirm) return { error: t('The new passwords do not match.', 'ពាក្យសម្ងាត់ថ្មីទាំងពីរមិនដូចគ្នាទេ។') }
   if (password === current) return { error: t('Choose a password different from your current one.', 'សូមជ្រើសពាក្យសម្ងាត់ខុសពីពាក្យសម្ងាត់បច្ចុប្បន្ន។') }
   const db = createAdminClient()
-  const { data: me, error } = await db.from('admin_users').select('password_hash').eq('id', actor.id).eq('role', 'super_admin').maybeSingle()
+  const { data: me, error } = await db.from('admin_users').select('email, password_hash').eq('id', actor.id).eq('role', 'super_admin').maybeSingle()
   if (error || !me?.password_hash) return { error: t('Could not load your account. Please try again.', 'មិនអាចផ្ទុកគណនីរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  // Shares the sign-in limit, so a stolen session can't be used to guess the real password here.
+  const limitEmail = String(me.email ?? actor.id)
+  const ip = loginClientIp(await headers())
+  const gate = await checkLogin(limitEmail, ip)
+  if (gate.blocked) return { error: t(`Too many wrong passwords. Try again in ${gate.retryMinutes} min.`, `ពាក្យសម្ងាត់ខុសច្រើនដងពេក។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេល ${gate.retryMinutes} នាទី។`) }
   // Same message for a wrong password whatever the cause, and bcrypt keeps the timing even.
-  if (!await bcrypt.compare(current, String(me.password_hash))) return { error: t('Your current password is incorrect.', 'ពាក្យសម្ងាត់បច្ចុប្បន្នរបស់អ្នកមិនត្រឹមត្រូវទេ។') }
+  if (!await bcrypt.compare(current, String(me.password_hash))) {
+    await recordLoginFailure(limitEmail, ip)
+    return { error: t('Your current password is incorrect.', 'ពាក្យសម្ងាត់បច្ចុប្បន្នរបស់អ្នកមិនត្រឹមត្រូវទេ។') }
+  }
   const password_hash = await bcrypt.hash(password, 10)
   const { data: updated, error: updateError } = await db.from('admin_users').update({ password_hash })
     .eq('id', actor.id).eq('role', 'super_admin').select('id').maybeSingle()

@@ -5,14 +5,16 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode 
 import { flushSync } from 'react-dom'
 import { ADMIN_SIDEBAR_KEY, ADMIN_THEME_KEY } from '@/lib/admin-boot'
 import { switchThemeSmoothly } from '@/lib/theme-transition'
-import { CalendarClock, CalendarX2 } from 'lucide-react'
 import { ToastViewport } from '@/components/Toast'
 import { AdminNavbar } from '@/components/Navbar/AdminNavbar'
 import { AdminSidebar } from '@/components/Sidebar/AdminSidebar'
 import { navigationForRole, isAdminRouteActive } from '@/lib/admin-navigation'
 import type { Role } from '@/lib/roles'
 import { useI18n } from '@/components/LanguageProvider'
-import { dayCount } from '@/lib/i18n'
+import { PlanBanner } from '@/components/PlanNotice'
+import type { PlanSummary } from '@/lib/plan-summary'
+import { NoticeBanner } from '@/components/NoticeBanner'
+import type { ShopNotice } from '@/lib/platform-notices'
 
 function subscribe(callback: () => void) {
   window.addEventListener('storage', callback)
@@ -28,26 +30,7 @@ function getSidebarCollapsed() {
   try { return localStorage.getItem(ADMIN_SIDEBAR_KEY) === 'collapsed' } catch { return false }
 }
 
-// Matches SUBSCRIPTION_GRACE_DAYS in lib/subscription.ts (server-only module).
-const GRACE_DAYS = 3
-const WARN_DAYS = 7
-
-function SubscriptionBanner({ daysLeft }: { daysLeft: number | null | undefined }) {
-  const { t } = useI18n()
-  if (daysLeft == null || daysLeft > WARN_DAYS) return null
-  const ended = daysLeft <= 0
-  const accessDays = Math.max(GRACE_DAYS + daysLeft, 0)
-  const message = ended
-    ? (accessDays === 0
-      ? t('Your plan has ended. Access stops after today. Contact us to renew.', 'គម្រោងរបស់អ្នកបានផុតកំណត់។ ការចូលប្រើនឹងបញ្ឈប់បន្ទាប់ពីថ្ងៃនេះ។ សូមទាក់ទងយើងដើម្បីបន្ត។')
-      : t(`Your plan has ended. Access stops in ${dayCount('en', accessDays)}. Contact us to renew.`, `គម្រោងរបស់អ្នកបានផុតកំណត់។ ការចូលប្រើនឹងបញ្ឈប់ក្នុងរយៈពេល ${dayCount('km', accessDays)}។ សូមទាក់ទងយើងដើម្បីបន្ត។`))
-    : t(`Your plan ends in ${dayCount('en', daysLeft)}. Contact us to renew and avoid interruption.`, `គម្រោងរបស់អ្នកនឹងផុតកំណត់ក្នុងរយៈពេល ${dayCount('km', daysLeft)}។ សូមទាក់ទងយើងដើម្បីបន្ត និងជៀសវាងការរំខាន។`)
-  return <div role="status" className="admin-subscription-banner" data-tone={ended ? 'danger' : 'warning'}>
-    {ended ? <CalendarX2 size={17} aria-hidden /> : <CalendarClock size={17} aria-hidden />}<span>{message}</span>
-  </div>
-}
-
-export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant', subscriptionDaysLeft }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string; subscriptionDaysLeft?: number | null }) {
+export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaurant', plan = null, notices = [] }: { children: ReactNode; role: Role; siteUrl: string; restaurantName?: string; plan?: PlanSummary | null; notices?: ShopNotice[] }) {
   const pathname = usePathname()
   const { t } = useI18n()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -94,7 +77,8 @@ export function AdminShell({ children, role, siteUrl, restaurantName = 'Restaura
     <div className="admin-body" inert={mobileOpen}>
       <AdminNavbar title={current ? t(current.label) : t('Admin', 'អ្នកគ្រប់គ្រង')} siteUrl={siteUrl} platform={role === 'super_admin'} theme={theme}
         mobileOpen={mobileOpen} onOpenSidebar={() => setMobileOpen(true)} onToggleTheme={toggleTheme} />
-      <SubscriptionBanner daysLeft={subscriptionDaysLeft} />
+      <NoticeBanner notices={notices} />
+      <PlanBanner plan={plan} restaurantName={restaurantName} />
       <main id="admin-content" tabIndex={-1} className="admin-content">{children}</main>
       <footer className="admin-footer"><span>{role === 'super_admin' ? t('Ordering platform · System owner', 'ប្រព័ន្ធកុម្ម៉ង់ · ម្ចាស់ប្រព័ន្ធ') : t('Shop · Made for the everyday details.', 'ហាង · បង្កើតសម្រាប់ការងារប្រចាំថ្ងៃ។')}</span><span>{role === 'super_admin' ? t('Platform workspace', 'កន្លែងធ្វើការប្រព័ន្ធ') : t('Shop workspace', 'កន្លែងធ្វើការហាង')}</span></footer>
     </div>

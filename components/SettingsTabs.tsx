@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ContactRound, Globe, ImageIcon, Palette, Sparkles, Store, UserRound, type LucideIcon } from 'lucide-react'
+import { ContactRound, Globe, ImageIcon, Palette, ReceiptText, Sparkles, Store, UserRound, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
 import type { Bilingual } from '@/lib/i18n'
 
@@ -13,6 +13,7 @@ const tabSets = {
   profile: [
     { id: 'personal', label: { en: 'Personal', km: 'ផ្ទាល់ខ្លួន' }, icon: UserRound },
     { id: 'shop', label: { en: 'Shop', km: 'ហាង' }, icon: Store },
+    { id: 'receipt', label: { en: 'Receipt', km: 'វិក្កយបត្រ' }, icon: ReceiptText },
   ],
   website: [
     { id: 'info', label: { en: 'Info', km: 'ព័ត៌មាន' }, icon: ContactRound },

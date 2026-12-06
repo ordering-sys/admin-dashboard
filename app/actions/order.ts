@@ -33,6 +33,10 @@ export async function advanceOrderStatus(orderId: string) {
 
   const previousStatus = order.status as ActiveOrderStatus
   const next = nextOrderStatus(previousStatus)
+  // Kitchen moves orders to ready; only the cashier (or owner) completes them. Same rule as the KDS buttons.
+  if ((actor.role === 'chef' && previousStatus === 'ready') || (actor.role === 'cashier' && previousStatus !== 'ready')) {
+    return { success: false as const, error: actor.role === 'chef' ? t('Only the cashier can complete orders.', 'មានតែអ្នកគិតលុយទេ ដែលអាចបញ្ចប់ការកុម្ម៉ង់។') : t('Only the kitchen can move this order.', 'មានតែផ្ទះបាយទេ ដែលអាចបន្តការកុម្ម៉ង់នេះ។') }
+  }
 
   const { data: updated, error: updateError } = await db
     .updateOrder(orderId, { status: next, updated_at: new Date().toISOString() })

@@ -2,11 +2,12 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const vm = require('node:vm')
 const ts = require('typescript')
 const moduleExports = { exports: {} }
-new Function('module', 'exports', ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/sugar.ts'), 'utf8'), {
+vm.compileFunction(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/sugar.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-}).outputText)(moduleExports, moduleExports.exports)
+}).outputText, ['module', 'exports'], { filename: 'lib/sugar.ts' })(moduleExports, moduleExports.exports)
 const { parseSugarSettings, isCoffeeCategory } = moduleExports.exports
 function form(levels = ['0', '50', '100'], defaultValue = '100', enabled = true) {
   const result = new FormData()

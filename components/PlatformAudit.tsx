@@ -1,7 +1,9 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, GitCommitVertical, Table2, FilePlus2, History, Pencil, ScrollText, Search, Trash2, Users } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Download, GitCommitVertical, Table2, FilePlus2, History, Pencil, ScrollText, Search, Trash2, Users } from 'lucide-react'
+import { Select } from '@/components/Select'
+import { downloadText, toCsv } from '@/lib/csv'
 import { useI18n } from '@/components/LanguageProvider'
 import { Avatar, Badge, Chips, EmptyState, Metric, PageHeading, SearchBox, card, ghostButton, type Tone } from '@/components/platform/PlatformUi'
 
@@ -14,7 +16,8 @@ export type AuditRow = {
 const ENTITY_LABELS: Record<string, { en: string; km: string }> = {
   clients: { en: 'Restaurants', km: 'ភោជនីយដ្ឋាន' }, plans: { en: 'Plans', km: 'គម្រោង' },
   subscriptions: { en: 'Subscriptions', km: 'ការជាវ' }, support: { en: 'Support', km: 'ជំនួយ' },
-  settings: { en: 'Settings', km: 'ការកំណត់' },
+  settings: { en: 'Settings', km: 'ការកំណត់' }, rate_limits: { en: 'Rate limits', km: 'ដែនកំណត់សំណើ' },
+  restaurant_extras: { en: 'Extra allowance', km: 'ចំនួនអនុញ្ញាតបន្ថែម' }, notices: { en: 'Notices', km: 'សេចក្តីជូនដំណឹង' },
 }
 const ACTION_LABELS: Record<string, { en: string; km: string }> = {
   create: { en: 'Created', km: 'បានបង្កើត' }, insert: { en: 'Created', km: 'បានបង្កើត' },
@@ -31,6 +34,12 @@ const FIELD_LABELS: Record<string, { en: string; km: string }> = {
   staff_limit: { en: 'Staff allowance', km: 'ចំនួនបុគ្គលិក' }, table_limit: { en: 'Table allowance', km: 'ចំនួនតុ' }, name: { en: 'Name', km: 'ឈ្មោះ' },
   contact_email: { en: 'Contact email', km: 'អ៊ីមែលទំនាក់ទំនង' }, operations_enabled: { en: 'Workspace enabled', km: 'កន្លែងធ្វើការបានបើក' },
   subject: { en: 'Subject', km: 'ប្រធានបទ' }, priority: { en: 'Priority', km: 'អាទិភាព' }, notes: { en: 'Details', km: 'ព័ត៌មានលម្អិត' },
+  limit: { en: 'Limit', km: 'ដែនកំណត់' },
+  extra_tables: { en: 'Extra tables', km: 'តុបន្ថែម' }, extra_staff: { en: 'Extra staff places', km: 'កន្លែងបុគ្គលិកបន្ថែម' },
+  expires_on: { en: 'Last day', km: 'ថ្ងៃចុងក្រោយ' }, reason: { en: 'Reason', km: 'មូលហេតុ' },
+  title_km: { en: 'Headline (Khmer)', km: 'ចំណងជើង (ខ្មែរ)' }, body_en: { en: 'Details (English)', km: 'ព័ត៌មានលម្អិត (អង់គ្លេស)' }, body_km: { en: 'Details (Khmer)', km: 'ព័ត៌មានលម្អិត (ខ្មែរ)' },
+  tone: { en: 'Importance', km: 'កម្រិតសំខាន់' }, audience: { en: 'Who sees it', km: 'អ្នកដែលឃើញវា' }, shops: { en: 'Shops', km: 'ហាង' },
+  starts_at: { en: 'Shows from', km: 'បង្ហាញចាប់ពី' }, ends_at: { en: 'Until', km: 'រហូតដល់' },
   support_email: { en: 'Support email', km: 'អ៊ីមែលជំនួយ' }, trial_days: { en: 'Trial days', km: 'ថ្ងៃសាកល្បង' }, onboarding: { en: 'Onboarding', km: 'ការចុះឈ្មោះ' },
 }
 function useFieldLabel() {
@@ -41,19 +50,36 @@ const actionStyle = (action: string): { tone: Tone; icon: typeof Pencil } =>
   action.startsWith('delete') ? { tone: 'danger', icon: Trash2 } : action.startsWith('creat') || action === 'insert' ? { tone: 'ok', icon: FilePlus2 } : { tone: 'info', icon: Pencil }
 
 type View = 'timeline' | 'table'
+type ActionKind = 'all' | 'created' | 'updated' | 'deleted'
+/** created / updated / deleted, whatever spelling the entry used. */
+const actionKind = (action: string): Exclude<ActionKind, 'all'> =>
+  action.startsWith('delete') ? 'deleted' : action.startsWith('creat') || action === 'insert' ? 'created' : 'updated'
+const dateField = 'min-h-11 w-full rounded-xl border border-(--bg-border) bg-(--bg-surface) px-3 text-sm transition focus:border-(--primary) focus:outline-none focus:ring-2 focus:ring-(--primary-glow)'
 const PAGE_SIZES = [10, 25, 50, 0] as const // 0 = show all
 
-export function PlatformAudit({ rows, today, weekStart }: { rows: AuditRow[]; today: string; weekStart: string }) {
+export function PlatformAudit({ rows, today, weekStart, limit }: { rows: AuditRow[]; today: string; weekStart: string; limit: number }) {
   const { t } = useI18n()
+  const fieldLabel = useFieldLabel()
   const [search, setSearch] = useState('')
   const [entity, setEntity] = useState('all')
+  const [actor, setActor] = useState('all')
+  const [kind, setKind] = useState<ActionKind>('all')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [view, setView] = useState<View>('timeline')
   const [pageSize, setPageSize] = useState<number>(10)
   const [page, setPage] = useState(1)
   const label = (map: Record<string, { en: string; km: string }>, key: string) => map[key] ? t(map[key]) : key.replaceAll('_', ' ')
   const entities = [...new Set(rows.map(row => row.entity))].sort()
   const query = search.trim().toLowerCase()
+  const actors = [...new Set(rows.map(row => row.actor).filter(Boolean))].sort()
+  // A "to" date before "from" is read as the same range the other way round.
+  const [rangeFrom, rangeTo] = from && to && from > to ? [to, from] : [from, to]
+  const filtered = entity !== 'all' || actor !== 'all' || kind !== 'all' || !!from || !!to || !!search.trim()
   const visible = rows.filter(row => (entity === 'all' || row.entity === entity)
+    && (actor === 'all' || row.actor === actor)
+    && (kind === 'all' || actionKind(row.action) === kind)
+    && (!rangeFrom || row.day >= rangeFrom) && (!rangeTo || row.day <= rangeTo)
     && `${row.actor} ${row.target} ${row.record} ${row.reason} ${row.action} ${row.changes.map(c => `${c.field} ${c.before} ${c.after}`).join(' ')}`.toLowerCase().includes(query))
   const pages = pageSize ? Math.max(1, Math.ceil(visible.length / pageSize)) : 1
   const current = Math.min(page, pages)
@@ -68,6 +94,14 @@ export function PlatformAudit({ rows, today, weekStart }: { rows: AuditRow[]; to
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
   const dayLabel = (day: string) => day === today ? t('Today', 'ថ្ងៃនេះ') : day === yesterday ? t('Yesterday', 'ម្សិលមិញ') : day || t('Unknown date', 'មិនស្គាល់កាលបរិច្ឆេទ')
   const reset = (fn: () => void) => { fn(); setPage(1) }
+  const clearAll = () => reset(() => { setSearch(''); setEntity('all'); setActor('all'); setKind('all'); setFrom(''); setTo('') })
+  const exportCsv = () => {
+    const header = [t('When (Phnom Penh)', 'ពេលណា (ភ្នំពេញ)'), t('Person', 'អ្នកធ្វើ'), t('Area', 'ផ្នែក'), t('What', 'អ្វី'), t('Action', 'សកម្មភាព'), t('Reason', 'មូលហេតុ'), t('Changes', 'ការផ្លាស់ប្តូរ'), t('Record ID', 'លេខសម្គាល់កំណត់ត្រា')]
+    const lines = visible.map(row => [row.time, row.actor, label(ENTITY_LABELS, row.entity), row.target, label(ACTION_LABELS, row.action), row.reason,
+      row.changes.map(change => `${fieldLabel(change.field)}: ${change.before ? `${change.before} → ` : ''}${change.after || '—'}`).join('\n'), row.record])
+    const range = rangeFrom || rangeTo ? `${rangeFrom || 'start'}-to-${rangeTo || today}` : today
+    downloadText(`audit-log-${range}.csv`, toCsv(header, lines))
+  }
   const goTo = (next: number) => { setPage(next); document.getElementById('audit-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
   const tabs = [
     { id: 'timeline' as const, text: t('Timeline', 'បន្ទាត់ពេលវេលា'), Icon: GitCommitVertical },
@@ -76,7 +110,10 @@ export function PlatformAudit({ rows, today, weekStart }: { rows: AuditRow[]; to
 
   return <div className="grid gap-6">
     <PageHeading icon={ScrollText} title={t('Audit logs', 'កំណត់ត្រាសវនកម្ម')}
-      description={t('Every platform change, with who made it and what changed. Latest 500 events; times in Phnom Penh. Sensitive values are hidden.', 'រាល់ការផ្លាស់ប្តូរប្រព័ន្ធ ជាមួយអ្នកធ្វើ និងអ្វីដែលបានផ្លាស់ប្តូរ។ ព្រឹត្តិការណ៍ចុងក្រោយ 500; ម៉ោងភ្នំពេញ។ តម្លៃរសើបត្រូវបានលាក់។')} />
+      description={t(`Every platform change, with who made it and what changed. Latest ${limit.toLocaleString('en-US')} events; times in Phnom Penh. Sensitive values are hidden.`, `រាល់ការផ្លាស់ប្តូរប្រព័ន្ធ ជាមួយអ្នកធ្វើ និងអ្វីដែលបានផ្លាស់ប្តូរ។ ព្រឹត្តិការណ៍ចុងក្រោយ ${limit.toLocaleString('en-US')}; ម៉ោងភ្នំពេញ។ តម្លៃរសើបត្រូវបានលាក់។`)}
+      action={rows.length > 0 ? <button type="button" className={ghostButton} onClick={exportCsv} disabled={!visible.length}>
+        <Download size={15} aria-hidden />{filtered ? t(`Export ${visible.length} (CSV)`, `នាំចេញ ${visible.length} (CSV)`) : t('Export all (CSV)', 'នាំចេញទាំងអស់ (CSV)')}
+      </button> : undefined} />
 
     <section aria-label={t('Activity summary', 'សេចក្តីសង្ខេបសកម្មភាព')} className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
       <Metric icon={CalendarClock} label={t('Events today', 'ព្រឹត្តិការណ៍ថ្ងៃនេះ')} value={rows.filter(row => row.day === today).length} />
@@ -96,12 +133,32 @@ export function PlatformAudit({ rows, today, weekStart }: { rows: AuditRow[]; to
         <SearchBox value={search} onChange={value => reset(() => setSearch(value))} label={t('Search audit logs', 'ស្វែងរកកំណត់ត្រាសវនកម្ម')} placeholder={t('Search person, name, reason, or value', 'ស្វែងរកអ្នកធ្វើ ឈ្មោះ មូលហេតុ ឬតម្លៃ')} />
         <Chips label={t('Filter by area', 'តម្រងតាមផ្នែក')} value={entity} onChange={value => reset(() => setEntity(value))}
           items={[{ id: 'all', label: t('All', 'ទាំងអស់'), count: rows.length }, ...entities.map(item => ({ id: item, label: label(ENTITY_LABELS, item), count: rows.filter(row => row.entity === item).length }))]} />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-1.5 text-xs font-semibold">{t('Person', 'អ្នកធ្វើ')}
+            <Select label={t('Person', 'អ្នកធ្វើ')} value={actor} onChange={value => reset(() => setActor(value))}
+              options={[{ value: 'all', label: t('Everyone', 'គ្រប់គ្នា') }, ...actors.map(item => ({ value: item, label: item }))]} />
+          </div>
+          <div className="grid gap-1.5 text-xs font-semibold">{t('Action', 'សកម្មភាព')}
+            <Select label={t('Action', 'សកម្មភាព')} value={kind} onChange={value => reset(() => setKind(value))}
+              options={[{ value: 'all' as const, label: t('All actions', 'សកម្មភាពទាំងអស់') }, { value: 'created' as const, label: t('Created', 'បានបង្កើត') }, { value: 'updated' as const, label: t('Updated', 'បានកែ') }, { value: 'deleted' as const, label: t('Deleted', 'បានលុប') }]} />
+          </div>
+          <label className="grid gap-1.5 text-xs font-semibold">{t('From', 'ពី')}
+            <input type="date" value={from} max={today} onChange={event => reset(() => setFrom(event.target.value))} className={dateField} />
+          </label>
+          <label className="grid gap-1.5 text-xs font-semibold">{t('To', 'ដល់')}
+            <input type="date" value={to} max={today} onChange={event => reset(() => setTo(event.target.value))} className={dateField} />
+          </label>
+        </div>
+        {filtered && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-(--text-secondary)">
+          <span role="status">{t(`${visible.length} of ${rows.length} events match`, `ព្រឹត្តិការណ៍ ${visible.length} ក្នុងចំណោម ${rows.length} ត្រូវគ្នា`)}</span>
+          <button type="button" onClick={clearAll} className="min-h-9 rounded-lg px-2 font-semibold text-(--primary) hover:bg-(--primary-glow)">{t('Clear filters', 'សម្អាតតម្រង')}</button>
+        </div>}
       </div>
 
       <div id="audit-panel" role="tabpanel" aria-labelledby={`audit-tab-${view}`}>
         {!visible.length
           ? <div className="p-4 sm:p-5">{rows.length
-            ? <EmptyState icon={Search} title={t('No matches found', 'រកមិនឃើញលទ្ធផល')} text={t('Try another search or clear the filter.', 'សូមសាកល្បងការស្វែងរកផ្សេង ឬសម្អាតតម្រង។')} action={<button type="button" className={ghostButton} onClick={() => reset(() => { setSearch(''); setEntity('all') })}>{t('Clear filters', 'សម្អាតតម្រង')}</button>} />
+            ? <EmptyState icon={Search} title={t('No matches found', 'រកមិនឃើញលទ្ធផល')} text={t('Try another search or clear the filter.', 'សូមសាកល្បងការស្វែងរកផ្សេង ឬសម្អាតតម្រង។')} action={<button type="button" className={ghostButton} onClick={clearAll}>{t('Clear filters', 'សម្អាតតម្រង')}</button>} />
             : <EmptyState icon={ScrollText} title={t('No events yet', 'មិនទាន់មានព្រឹត្តិការណ៍')} text={t('Platform changes will appear here as they happen.', 'ការផ្លាស់ប្តូរប្រព័ន្ធនឹងបង្ហាញនៅទីនេះពេលវាកើតឡើង។')} />}</div>
           : view === 'timeline'
             ? <div className="p-4 sm:p-6">
@@ -152,7 +209,7 @@ function AuditTable({ rows, dayLabel, entityLabel, actionLabel }: { rows: AuditR
   const { t } = useI18n()
   const fieldLabel = useFieldLabel()
   const [openId, setOpenId] = useState<string | null>(null)
-  const th = 'px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)'
+  const th = 'px-4 py-3 text-left text-xs font-semibold text-(--text-secondary)'
   return <div className="overflow-x-auto">
     <table className="w-full min-w-190 text-sm">
       <thead className="bg-(--bg-surface)"><tr className="border-b border-(--bg-border)">

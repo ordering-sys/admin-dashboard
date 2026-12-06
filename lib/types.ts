@@ -27,7 +27,12 @@ export interface Table {
   latitude: number | null
   longitude: number | null
   radius_meters: number
+  /** Active but over the plan's table allowance: guests can't order here. */
+  locked?: boolean
 }
+
+/** Plan allowance shown on the Tables page. */
+export type TableAllowance = { planName: string; limit: number; active: number }
 
 export interface Order {
   id: string

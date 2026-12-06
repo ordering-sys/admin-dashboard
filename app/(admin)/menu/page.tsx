@@ -29,7 +29,7 @@ export default async function MenuPage() {
   if (error) {
     console.error('Menu load failed:', error)
     const t = await getT()
-    return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">{t('Could not load menu items. Please refresh to try again.', 'មិនអាចផ្ទុកមុខម្ហូបបានទេ។ សូមផ្ទុកទំព័រឡើងវិញ ដើម្បីព្យាយាមម្តងទៀត។')}</div>
+    return <div role="alert" className="rounded-xl border border-[color-mix(in_srgb,var(--danger)_30%,var(--bg-border))] bg-[color-mix(in_srgb,var(--danger)_8%,var(--bg-card))] p-6 text-(--danger)">{t('Could not load menu items. Please refresh to try again.', 'មិនអាចផ្ទុកមុខម្ហូបបានទេ។ សូមផ្ទុកទំព័រឡើងវិញ ដើម្បីព្យាយាមម្តងទៀត។')}</div>
   }
   // Khmer category names are optional: before MENU-CATEGORY-KHMER-SETUP.sql the column is missing
   // and the menu simply shows English categories.

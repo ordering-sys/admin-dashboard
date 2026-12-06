@@ -36,10 +36,17 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
 
   useEffect(() => { if (state.success) onDone() }, [state.success, onDone])
 
-  // System plans are always billed monthly (the server enforces this too).
-  const effectiveInterval = type === 'system' ? 'monthly' : interval
+  // System plans are billed monthly or yearly, never once (the server enforces this too).
+  const effectiveInterval = type === 'system' && interval === 'one_time' ? 'monthly' : interval
   const priceNumber = Number(price)
   const priceValid = price.trim() !== '' && Number.isFinite(priceNumber) && priceNumber >= 0 && priceNumber <= 1_000_000
+  // A yearly system plan is priced against the monthly plan with the same tables and staff.
+  const monthlyMatch = type === 'system' && effectiveInterval === 'yearly'
+    ? templates.find(other => other.id !== plan?.id && other.offering_type === 'system' && other.billing_interval === 'monthly' && other.table_limit === tables && other.staff_limit === staff && other.price > 0) ?? null
+    : null
+  const twelveMonths = monthlyMatch ? Math.round(monthlyMatch.price * 12 * 100) / 100 : 0
+  const saving = monthlyMatch && priceValid && priceNumber > 0 ? Math.round((1 - priceNumber / twelveMonths) * 100) : null
+  const money = (value: number) => value.toFixed(2).replace(/\.00$/, '')
   // On system plans the festival-themes line follows the Themes permissions, so the two can't disagree.
   const themesLinked = type === 'system' && perksReady
   const savedFeatures = themesLinked ? setFeatureLine(features, THEMES_FEATURE, seasonalTemplates.length > 0) : features
@@ -60,7 +67,7 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
         <span className={styles.label}>{t('What are you offering?', 'អ្នកកំពុងផ្តល់អ្វី?')}</span>
         <div className={styles.typeCards} role="radiogroup" aria-label={t('Offer type', 'ប្រភេទការផ្តល់ជូន')}>
           {([
-            { value: 'system', icon: Boxes, title: t('System plan', 'គម្រោងប្រព័ន្ធ'), hint: t('The full ordering system, billed monthly', 'ប្រព័ន្ធកុម្ម៉ង់ពេញលេញ បង់ប្រចាំខែ') },
+            { value: 'system', icon: Boxes, title: t('System plan', 'គម្រោងប្រព័ន្ធ'), hint: t('The full ordering system, billed monthly or yearly', 'ប្រព័ន្ធកុម្ម៉ង់ពេញលេញ បង់ប្រចាំខែ ឬប្រចាំឆ្នាំ') },
             { value: 'addon', icon: Sparkles, title: t('Add-on service', 'សេវាបន្ថែម'), hint: t('Setup, maintenance or support', 'ការរៀបចំ ការថែទាំ ឬជំនួយ') },
           ] as const).map(option => {
             const Icon = option.icon
@@ -82,9 +89,11 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
         <span className={styles.label}>{t('Payment frequency', 'ភាពញឹកញាប់នៃការទូទាត់')}</span>
         <div className={styles.pills} role="radiogroup" aria-label={t('Payment frequency', 'ភាពញឹកញាប់នៃការទូទាត់')}>
           {INTERVALS.map(value => <button key={value} type="button" role="radio" aria-checked={effectiveInterval === value}
-            disabled={type === 'system' && value !== 'monthly'} onClick={() => setBillingInterval(value)}>{intervalLabel(value)}</button>)}
+            disabled={type === 'system' && value === 'one_time'} onClick={() => setBillingInterval(value)}>{intervalLabel(value)}</button>)}
         </div>
-        {type === 'system' && <small className={styles.hint}>{t('System plans are always paid monthly.', 'គម្រោងប្រព័ន្ធបង់ប្រចាំខែជានិច្ច។')}</small>}
+        {type === 'system' && <small className={styles.hint}>{effectiveInterval === 'yearly'
+          ? t('Paid once a year for 12 months. Give it the same tables and staff as a monthly plan, and owners see the saving.', 'បង់ម្តងក្នុងមួយឆ្នាំ សម្រាប់ ១២ ខែ។ ផ្តល់តុ និងបុគ្គលិកដូចគម្រោងប្រចាំខែមួយ ហើយម្ចាស់ហាងនឹងឃើញការសន្សំ។')
+          : t('System plans are paid monthly or yearly.', 'គម្រោងប្រព័ន្ធបង់ប្រចាំខែ ឬប្រចាំឆ្នាំ។')}</small>}
       </div>
 
       <label className={styles.field}>
@@ -96,6 +105,20 @@ export function PlanForm({ plan, templates, styleReady, perksReady, onDone }: { 
         </span>
         {price !== '' && !priceValid && <small className={styles.error}>{t('Enter a price from 0 to 1,000,000.', 'សូមបញ្ចូលតម្លៃពី 0 ដល់ 1,000,000។')}</small>}
       </label>
+
+      {type === 'system' && effectiveInterval === 'yearly' && <div className={styles.field} aria-live="polite">
+        <span className={styles.label}>{t('Yearly discount', 'បញ្ចុះតម្លៃប្រចាំឆ្នាំ')}</span>
+        {monthlyMatch ? <>
+          <small className={styles.hint}>{t(`Compared with ${monthlyMatch.name}: 12 × $${money(monthlyMatch.price)} = $${money(twelveMonths)} a year.`, `ធៀបនឹង ${monthlyMatch.name}៖ ១២ × $${money(monthlyMatch.price)} = $${money(twelveMonths)} ក្នុងមួយឆ្នាំ។`)}
+            {' '}{saving === null ? '' : saving >= 1
+              ? t(`This price saves ${saving}% ($${money(twelveMonths - priceNumber)}).`, `តម្លៃនេះសន្សំ ${saving}% ($${money(twelveMonths - priceNumber)})។`)
+              : t('This price gives no discount.', 'តម្លៃនេះមិនមានការបញ្ចុះតម្លៃទេ។')}</small>
+          <div className={styles.pills} role="group" aria-label={t('Quick yearly prices', 'តម្លៃប្រចាំឆ្នាំរហ័ស')}>
+            {[1, 2].map(free => <button key={free} type="button" onClick={() => setPrice(money(monthlyMatch.price * (12 - free)))}>
+              {t(`${free} month${free > 1 ? 's' : ''} free ($${money(monthlyMatch.price * (12 - free))})`, `ឥតគិតថ្លៃ ${free} ខែ ($${money(monthlyMatch.price * (12 - free))})`)}</button>)}
+          </div>
+        </> : <small className={styles.hint}>{t(`No monthly plan has ${tables} tables and ${staff} staff, so owners won’t see a saving badge. Match a monthly plan’s limits to show one.`, `គ្មានគម្រោងប្រចាំខែណាមានតុ ${tables} និងបុគ្គលិក ${staff} ទេ ដូច្នេះម្ចាស់ហាងនឹងមិនឃើញស្លាកសន្សំ។ សូមកំណត់ដែនកំណត់ដូចគម្រោងប្រចាំខែមួយ ដើម្បីបង្ហាញវា។`)}</small>}
+      </div>}
 
       {type === 'system' && <div className={styles.twoCols}>
         <Stepper name="table_limit" label={t('Tables', 'តុ')} value={tables} onChange={setTables} />

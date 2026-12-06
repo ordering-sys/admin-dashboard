@@ -24,7 +24,7 @@ export function PageHeading({ title, description, icon: IconCmp, action }: { tit
     <div className="flex min-w-0 items-start gap-4">
       <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-(--primary-light) to-(--primary-dark) text-(--text-invert) shadow-[0_6px_20px_var(--primary-glow)] sm:grid"><IconCmp size={22} aria-hidden /></span>
       <div className="min-w-0">
-        <span className="admin-eyebrow">{t('SYSTEM OWNER', 'ម្ចាស់ប្រព័ន្ធ')}</span>
+        <span className="admin-eyebrow">{t('System owner', 'ម្ចាស់ប្រព័ន្ធ')}</span>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-secondary)">{description}</p>
       </div>
@@ -115,7 +115,7 @@ function ConfirmDialog({ title, message, confirmLabel, tone = 'primary', icon: I
   const confirmTone = tone === 'danger' ? 'bg-(--danger)' : 'bg-(--primary)'
   return <dialog ref={ref} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(false) }}
     onClick={event => { if (event.target === event.currentTarget) onClose(false) }}
-    className="m-auto w-[min(440px,calc(100vw-32px))] rounded-2xl border border-(--bg-border) bg-(--bg-card) p-0 text-(--text-primary) shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+    className="m-auto w-[min(440px,calc(100*var(--vw)-32px))] rounded-2xl border border-(--bg-border) bg-(--bg-card) p-0 text-(--text-primary) shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
     <div className="p-6">
       <span className={`grid size-12 place-items-center rounded-2xl ${iconTone}`}><IconCmp size={22} aria-hidden /></span>
       <h2 id={titleId} className="mt-4 text-lg font-semibold">{title}</h2>

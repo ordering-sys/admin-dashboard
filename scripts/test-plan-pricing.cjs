@@ -3,6 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const vm = require('node:vm')
 const ts = require('typescript')
 
 function load(file, mocks) {
@@ -10,7 +11,7 @@ function load(file, mocks) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   })
   const loaded = { exports: {} }
-  new Function('require', 'module', 'exports', outputText)(name => {
+  vm.compileFunction(outputText, ['require', 'module', 'exports'], { filename: file })(name => {
     if (!(name in mocks)) throw new Error(`Unexpected import: ${name}`)
     return mocks[name]
   }, loaded, loaded.exports)

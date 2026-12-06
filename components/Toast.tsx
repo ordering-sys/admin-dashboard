@@ -19,7 +19,7 @@ function ToastItem({ toast, remove }: { toast: Toast; remove: (id: number) => vo
   }, [toast, remove])
   return <div role={toast.kind === 'error' ? 'alert' : 'status'} className={`admin-toast ${toast.leaving ? 'is-leaving' : ''}`}>
     <span className={`admin-toast-icon ${toast.kind}`} aria-hidden="true">{toast.kind === 'success' ? <CheckCircle2 size={19} /> : <AlertCircle size={19} />}</span>
-    <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{toast.kind === 'success' ? t('Success', 'ជោគជ័យ') : t('Something went wrong', 'មានបញ្ហាកើតឡើង')}</p><p className="mt-1 text-xs leading-5 text-(--text-secondary)">{toast.message}</p></div>
+    <div className="min-w-0 flex-1"><span className="sr-only">{toast.kind === 'success' ? t('Done:', 'រួចរាល់៖') : t('Error:', 'កំហុស៖')} </span><p className="text-sm font-semibold leading-5">{toast.message}</p></div>
     <button type="button" onClick={() => remove(toast.id)} aria-label={t('Dismiss notification', 'បិទការជូនដំណឹង')} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-(--text-secondary) hover:bg-(--bg-elevated)"><X size={17} /></button>
   </div>
 }

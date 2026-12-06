@@ -19,16 +19,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={lang}
-      className="h-full antialiased"
+      className="h-full antialiased notranslate"
+      translate="no"
       suppressHydrationWarning
     >
       <head>
-        {/* Applies the saved theme and sidebar state before the first paint (no dark flash, no sidebar jump). */}
+        {/* The app is already in English and Khmer; browser translators rewrite the DOM and break hydration. */}
+        <meta name="google" content="notranslate" />
+        {/* Applies the saved theme and sidebar state before the first paint (no dark flash, no sidebar jump). Constant script, no user data. safe-anything:ignore */}
         <script dangerouslySetInnerHTML={{ __html: ADMIN_BOOT_SCRIPT }} />
-        {/* Scales the whole dashboard uniformly on screens wider than 1440px, before the first paint. */}
+        {/* Scales the whole dashboard uniformly on screens wider than 1440px, before the first paint. Constant script, no user data. safe-anything:ignore */}
         <script dangerouslySetInnerHTML={{ __html: PAGE_SCALE_BOOT_SCRIPT }} />
       </head>
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col notranslate" translate="no">
         <Providers lang={lang}>{children}</Providers>
       </body>
     </html>

@@ -19,6 +19,11 @@ import { optionLabel } from '@/lib/platform-schema'
 import { formatCambodiaDateTime } from '@/lib/calendar'
 import { adminMainDomain, adminSubdomainRoot } from '@/lib/admin-domains'
 
+/** Audit events loaded into the page (and so the most one CSV export can hold). */
+const AUDIT_LIMIT = 2000
+import { isMissingTable } from '@/lib/rate-limit-settings'
+import type { ExtrasStatus, RestaurantExtras } from '@/lib/restaurant-extras'
+
 const panel = 'rounded-2xl border border-(--bg-border) bg-(--bg-card) p-6'
 const date = (lang: Lang, value: string) => formatCambodiaDateTime(value, lang)
 
@@ -28,13 +33,13 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   const lang = await getLang()
   const t = createT(lang)
   if (section === 'audit') {
-    const [{ rows, error }, restaurants, plans] = await Promise.all([loadPlatformRows('platform_audit_logs'), loadPlatformRows('platform_restaurants'), loadPlatformRows('platform_plans')])
+    const [{ rows, error }, restaurants, plans] = await Promise.all([loadPlatformRows('platform_audit_logs', AUDIT_LIMIT), loadPlatformRows('platform_restaurants', 5000), loadPlatformRows('platform_plans')])
     // Linked IDs are shown as names so each event reads as "who changed what".
     const lookupNames = new Map([...restaurants.rows, ...plans.rows].map(item => [item.id, String(item.name ?? '')]))
     if (error) return <div className="grid gap-6"><Header t={t} title={t('Audit logs', 'កំណត់ត្រាសវនកម្ម')} description="" /><PlatformSetupNotice /></div>
     const today = platformToday()
     const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10)
-    return <PlatformAudit today={today} weekStart={weekStart} rows={rows.map(row => {
+    return <PlatformAudit today={today} weekStart={weekStart} limit={AUDIT_LIMIT} rows={rows.map(row => {
       const before = redact(row.before_data), after = redact(row.after_data)
       return {
         id: row.id,
@@ -74,16 +79,16 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   const names = new Map([...clients.rows, ...plans.rows].map(row => [row.id, String(row.name)]))
   if (section === 'clients' && !failed) {
     // Rows are ordered by latest period end, so the first one per restaurant is its current subscription.
-    const currentSubscription = new Map<string, { plan: string; status: string; period_end: string }>()
+    const currentSubscription = new Map<string, { plan: string; plan_id: string; status: string; period_end: string }>()
     const currentPlanId = new Map<string, string>()
     for (const row of subscriptions.data ?? []) {
       if (!currentSubscription.has(row.restaurant_id)) {
-        currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? t('Plan', 'គម្រោង'), status: String(row.status), period_end: String(row.period_end) })
+        currentSubscription.set(row.restaurant_id, { plan: names.get(row.plan_id) ?? t('Plan', 'គម្រោង'), plan_id: String(row.plan_id), status: String(row.status), period_end: String(row.period_end) })
         currentPlanId.set(row.restaurant_id, String(row.plan_id))
       }
     }
     const usage = await loadRestaurantUsage(records.rows.map(row => row.id), currentPlanId, plans.rows)
-    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
+    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} planOptions={plans.rows.filter(plan => plan.offering_type === 'system' && plan.status === 'active' && ['monthly', 'yearly'].includes(String(plan.billing_interval))).map(plan => ({ id: String(plan.id), name: String(plan.name), tableLimit: Number(plan.table_limit), staffLimit: Number(plan.staff_limit), price: Number(plan.price ?? plan.monthly_price ?? 0), interval: String(plan.billing_interval) })).sort((a, b) => a.price - b.price)} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
   }
   if (section === 'plans' && !failed && !pricingSchema.error) {
     // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.
@@ -114,6 +119,9 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
       support_email: String(row.support_email ?? ''),
       trial_days: Number(row.trial_days ?? 0),
       onboarding: row.onboarding === 'open' ? 'open' : 'paused',
+      support_phone: String(row.support_phone ?? ''),
+      support_telegram: String(row.support_telegram ?? ''),
+      contactReady: 'support_phone' in row && 'support_telegram' in row,
     } : null} />
   }
   if (section === 'support' && !failed) {
@@ -186,7 +194,7 @@ function publicPricingUrl() {
 }
 
 function Header({ t, title, description }: { t: Translate; title: string; description: string }) {
-  return <header><span className="admin-eyebrow">{t('SYSTEM OWNER', 'ម្ចាស់ប្រព័ន្ធ')}</span><h1 className="mt-3 text-3xl font-semibold">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-secondary)">{description}</p></header>
+  return <header><span className="admin-eyebrow">{t('System owner', 'ម្ចាស់ប្រព័ន្ធ')}</span><h1 className="mt-3 text-3xl font-semibold">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-secondary)">{description}</p></header>
 }
 function DeletePlan({ t, id, name, subscriptions }: { t: Translate; id: string; name: string; subscriptions: number }) {
   return <details className="mt-4 border-t border-(--bg-border) pt-4"><summary className="cursor-pointer text-sm font-semibold text-(--danger)">{t('Delete plan', 'លុបគម្រោង')}</summary><div className="mt-4 max-w-md">
@@ -238,21 +246,37 @@ async function loadRestaurantUsage(ids: string[], planIds: Map<string, string>, 
   if (!ids.length) return usage
   const db = createAdminClient()
   const monthStart = `${platformToday().slice(0, 8)}01T00:00:00+07:00`
-  const [tables, staff, ...orders] = await Promise.all([
+  const extrasQuery = db.from('platform_restaurant_extras').select('restaurant_id, extra_tables, extra_staff, expires_on, reason').in('restaurant_id', ids).limit(10000)
+  const [extras, [tables, staff, ...orders]] = await Promise.all([extrasQuery, Promise.all([
     db.from('tables').select('restaurant_id').in('restaurant_id', ids).eq('active', true).limit(50000),
     db.from('admin_users').select('id, name, email, role, active, restaurant_id').in('restaurant_id', ids).neq('role', 'super_admin').order('created_at').limit(10000),
     ...ids.map(id => db.from('orders').select('id', { count: 'exact', head: true }).eq('restaurant_id', id).gte('created_at', monthStart)),
-  ])
+  ])])
   if (tables.error || staff.error) return usage
+  // Extras (RESTAURANT-EXTRAS-SETUP.sql) count while their end date hasn't passed, as in platform_restaurant_plan().
+  const extrasStatus: ExtrasStatus = !extras.error ? 'ready' : isMissingTable(extras.error) ? 'missing' : 'unavailable'
+  const today = platformToday()
+  const extrasById = new Map<string, RestaurantExtras>((extras.data ?? []).map(row => [String(row.restaurant_id), {
+    tables: Number(row.extra_tables) || 0, staff: Number(row.extra_staff) || 0,
+    expiresOn: row.expires_on ? String(row.expires_on) : null, reason: String(row.reason ?? ''),
+    active: !row.expires_on || String(row.expires_on) >= today,
+  }]))
   const planById = new Map(plans.map(plan => [String(plan.id), plan]))
   ids.forEach((id, index) => {
     const plan = planById.get(planIds.get(id) ?? '')
     const people = (staff.data ?? []).filter(row => row.restaurant_id === id)
+    const extra = extrasById.get(id) ?? null
+    const planTables = plan ? Number(plan.table_limit) : null
+    const planStaff = plan ? Number(plan.staff_limit) : null
     usage.set(id, {
       tables: (tables.data ?? []).filter(row => row.restaurant_id === id).length,
-      tableLimit: plan ? Number(plan.table_limit) : null,
+      tableLimit: planTables === null ? null : planTables + (extra?.active ? extra.tables : 0),
       staff: people.filter(row => row.active !== false).length,
-      staffLimit: plan ? Number(plan.staff_limit) : null,
+      staffLimit: planStaff === null ? null : planStaff + (extra?.active ? extra.staff : 0),
+      planTableLimit: planTables,
+      planStaffLimit: planStaff,
+      extras: extra,
+      extrasStatus,
       ordersThisMonth: orders[index].error ? null : orders[index].count ?? 0,
       people: people.map(row => ({ id: String(row.id), name: String(row.name ?? ''), email: String(row.email ?? ''), role: String(row.role), active: row.active !== false })),
     })

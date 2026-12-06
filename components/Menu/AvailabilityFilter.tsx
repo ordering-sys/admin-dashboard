@@ -5,9 +5,9 @@ import { Check, ChevronDown } from 'lucide-react'
 import { useI18n } from '@/components/LanguageProvider'
 
 const OPTIONS = [
-  { value: 'all', label: { en: 'All availability', km: 'គ្រប់ស្ថានភាពលក់' } },
-  { value: 'available', label: { en: 'Available', km: 'មានលក់' } },
-  { value: 'unavailable', label: { en: 'Unavailable', km: 'អស់ពីលក់' } },
+  { value: 'all', label: { en: 'All items', km: 'ទាំងអស់' } },
+  { value: 'available', label: { en: 'On sale', km: 'មានលក់' } },
+  { value: 'unavailable', label: { en: 'Sold out', km: 'អស់' } },
 ]
 
 export function AvailabilityFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {

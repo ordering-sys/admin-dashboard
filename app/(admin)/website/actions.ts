@@ -103,7 +103,7 @@ export async function updateSeasonalTemplate(_state: ProfileState, formData: For
   const { data, error } = await createAdminClient().from('platform_restaurants')
     .update({ public_template_key: key || null, public_template_starts_at: start, public_template_ends_at: end })
     .eq('id', actor.restaurantId).eq('status', 'active').eq('operations_enabled', true).select('id').maybeSingle()
-  if (error || !data) return { message: t('Could not save template. Apply SEASONAL-TEMPLATE-SETUP.sql and try again.', 'មិនអាចរក្សាទុកគំរូបានទេ។ សូមអនុវត្ត SEASONAL-TEMPLATE-SETUP.sql ហើយព្យាយាមម្តងទៀត។'), success: false }
+  if (error || !data) return { message: t('Could not save template. Apply SEASONAL-TEMPLATE-SETUP.sql and SEASONAL-TEMPLATE-OPEN-SETUP.sql, then try again.', 'មិនអាចរក្សាទុកគំរូបានទេ។ សូមអនុវត្ត SEASONAL-TEMPLATE-SETUP.sql និង SEASONAL-TEMPLATE-OPEN-SETUP.sql រួចព្យាយាមម្តងទៀត។'), success: false }
   revalidatePath('/website')
   return { message: key ? t('Theme saved.', 'បានរក្សាទុករចនាប័ទ្ម។') : t('Normal website appearance restored.', 'បានស្តាររូបរាងគេហទំព័រធម្មតាវិញ។'), success: true }
 }

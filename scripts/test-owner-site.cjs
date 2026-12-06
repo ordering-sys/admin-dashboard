@@ -3,10 +3,11 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const vm = require('node:vm')
 const ts = require('typescript')
 const compiled = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/owner-site.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
 const loaded = { exports: {} }
-new Function('exports', compiled)(loaded.exports)
+vm.compileFunction(compiled, ['exports'], { filename: 'lib/owner-site.ts' })(loaded.exports)
 const { ownerSiteHref } = loaded.exports
 
 test('QR and tracking links target the owner website, independently of the pricing URL', () => {

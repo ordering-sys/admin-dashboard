@@ -181,7 +181,7 @@ export function TelegramSetup({ restaurantName, connection }: Readonly<{
             </p>
           </div>
           <span className={`order-2 ml-auto inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold sm:order-3 ${connection?.enabled ? 'bg-(--fresh-glow) text-(--fresh)' : 'bg-(--bg-elevated) text-(--text-secondary)'}`}>
-            <span className={`size-2 rounded-full ${connection?.enabled ? 'animate-pulse bg-(--fresh) motion-reduce:animate-none' : 'bg-(--text-secondary)'}`} aria-hidden="true" />
+            <span className={`size-2 rounded-full ${connection?.enabled ? 'bg-(--fresh)' : 'bg-(--text-secondary)'}`} aria-hidden="true" />
             {connection ? (connection.enabled ? t('Live', 'ផ្ទាល់') : t('Paused', 'បានផ្អាក')) : t('Not connected', 'មិនទាន់ភ្ជាប់')}
           </span>
         </div>

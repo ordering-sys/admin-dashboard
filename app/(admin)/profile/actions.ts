@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { uploadMenuImage, discardMenuImage } from '@/lib/r2'
 import { getT } from '@/lib/i18n-server'
 import { localizedText } from '@/lib/i18n'
+import { parseReceiptSettings, type ReceiptSettings } from '@/lib/receipt'
+import { keepThisSessionAfter, revokeColumnMissing } from '@/lib/session-revoke'
 
 export type ProfileState = { message: string; success: boolean }
 
@@ -37,10 +39,64 @@ export async function updateShopName(_state: ProfileState, formData: FormData): 
   return { message: t('Shop name updated.', 'បានធ្វើបច្ចុប្បន្នភាពឈ្មោះហាង។'), success: true }
 }
 
+/**
+ * Save the receipt design. `settings` is the form's JSON; every field is checked again here.
+ * A chosen `logo_file` replaces the logo; `remove_logo=1` clears it.
+ */
+export async function updateReceiptDesign(_state: ProfileState, formData: FormData): Promise<ProfileState> {
+  const t = await getT()
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: t('Admin access is required. Please sign in again.', 'ត្រូវការសិទ្ធិអ្នកគ្រប់គ្រង។ សូមចូលម្តងទៀត។'), success: false }
+
+  const rawSettings = formData.get('settings')
+  let parsed: unknown
+  try {
+    parsed = typeof rawSettings === 'string' && rawSettings.length <= 16_384 ? JSON.parse(rawSettings) : null
+  } catch {
+    parsed = null
+  }
+  if (!parsed || typeof parsed !== 'object') return { message: t('Could not read the receipt design. Refresh and try again.', 'មិនអាចអានការរចនាវិក្កយបត្របានទេ។ សូមផ្ទុកឡើងវិញ ហើយព្យាយាមម្តងទៀត។'), success: false }
+  const settings = parseReceiptSettings(parsed)
+
+  const update: { receipt_settings: ReceiptSettings; receipt_logo_url?: string | null } = { receipt_settings: settings }
+  const file = formData.get('logo_file')
+  let uploadedKey: string | undefined
+  if (file instanceof File && file.size > 0) {
+    try {
+      const uploaded = await uploadMenuImage(file)
+      uploadedKey = uploaded.key
+      update.receipt_logo_url = uploaded.url
+    } catch (cause) {
+      const text = localizedText(cause)
+      return { message: text ? t(text) : t('Could not upload the logo. Please try again.', 'មិនអាចផ្ទុកឡូហ្គោឡើងបានទេ។ សូមព្យាយាមម្តងទៀត។'), success: false }
+    }
+  } else if (formData.get('remove_logo') === '1') {
+    update.receipt_logo_url = null
+  }
+
+  const { data, error } = await createAdminClient().from('platform_restaurants').update(update)
+    .eq('id', actor.restaurantId).eq('status', 'active').select('id').maybeSingle()
+  if (error || !data) {
+    if (uploadedKey) {
+      try { await discardMenuImage(uploadedKey) } catch { /* cleanup best-effort */ }
+    }
+    return {
+      message: error?.code === '42703'
+        ? t('Receipt design is not set up yet. Apply RECEIPT-DESIGN-SETUP.sql and try again.', 'ការរចនាវិក្កយបត្រមិនទាន់បានរៀបចំទេ។ សូមអនុវត្ត RECEIPT-DESIGN-SETUP.sql ហើយព្យាយាមម្តងទៀត។')
+        : t('Could not save the receipt design. Please try again.', 'មិនអាចរក្សាទុកការរចនាវិក្កយបត្របានទេ។ សូមព្យាយាមម្តងទៀត។'),
+      success: false,
+    }
+  }
+
+  revalidatePath('/profile')
+  revalidatePath('/kds')
+  return { message: t('Receipt design saved.', 'បានរក្សាទុកការរចនាវិក្កយបត្រ។'), success: true }
+}
+
 /** Fetch the restaurant's current receipt QR URL (null if not set). */
 export async function getReceiptQr(): Promise<{ url: string | null; error?: string }> {
   const t = await getT()
-  const actor = await getTenantActor(['admin', 'chef', 'cashier'])
+  const actor = await getTenantActor(['admin', 'chef', 'cashier'], { read: true })
   if (!actor) return { url: null, error: t('Not authorised.', 'គ្មានសិទ្ធិ។') }
   const { data, error } = await createAdminClient()
     .from('platform_restaurants')
@@ -110,4 +166,25 @@ export async function updateReceiptQr(
     message: qrUrl ? t('Receipt QR code updated.', 'បានធ្វើបច្ចុប្បន្នភាពកូដ QR វិក្កយបត្រ។') : t('Receipt QR code removed.', 'បានដកកូដ QR វិក្កយបត្រចេញ។'),
     success: true,
   }
+}
+/**
+ * Signs the owner out on every other phone and computer (a lost phone, a borrowed computer).
+ * The device in use stays signed in; the password doesn't change. Needs FORCE-SIGNOUT-SETUP.sql.
+ */
+export async function signOutOtherDevices(): Promise<ProfileState> {
+  const t = await getT()
+  const actor = await getTenantActor(['admin'])
+  if (!actor) return { message: t('Not authorised.', 'គ្មានសិទ្ធិ។'), success: false }
+  const now = Date.now()
+  const { data, error } = await createAdminClient().from('admin_users').update({ sessions_revoked_at: new Date(now).toISOString() })
+    .eq('id', actor.id).eq('restaurant_id', actor.restaurantId).select('id').maybeSingle()
+  if (error || !data) {
+    return { message: error && revokeColumnMissing(error)
+      ? t('This isn’t available yet. Please contact support.', 'មុខងារនេះមិនទាន់អាចប្រើបានទេ។ សូមទាក់ទងផ្នែកជំនួយ។')
+      : t('Could not sign out your other devices. Please try again.', 'មិនអាចចាកចេញពីឧបករណ៍ផ្សេងទៀតរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។'), success: false }
+  }
+  const kept = await keepThisSessionAfter(now, actor.id)
+  return kept
+    ? { message: t('Signed out on all your other devices. This one stays signed in.', 'បានចាកចេញពីឧបករណ៍ផ្សេងទៀតទាំងអស់។ ឧបករណ៍នេះនៅតែបានចូល។'), success: true }
+    : { message: t('Signed out on all devices, this one included. Please sign in again.', 'បានចាកចេញពីគ្រប់ឧបករណ៍ រួមទាំងឧបករណ៍នេះ។ សូមចូលម្តងទៀត។'), success: true }
 }

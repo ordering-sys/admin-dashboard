@@ -1,12 +1,15 @@
 'use client'
 
-import { useState } from 'react'
-import { ChefHat, Search, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { ChefHat, LoaderCircle, Lock, LogOut, Pause, Play, Search, ShieldCheck, Users, WalletCards } from 'lucide-react'
+import { setMemberActive, signOutMember } from '@/app/actions/staff'
+import { notify } from '@/components/Toast'
 import { normalizeRole, ROLE_LABELS } from '@/lib/roles'
 import { useI18n } from '@/components/LanguageProvider'
 import { UserRole } from '@/app/(admin)/users/user-role'
 
-type Member = { id: string; name: string | null; email: string; role: string }
+type Member = { id: string; name: string | null; email: string; role: string; active?: boolean | null }
 const details = {
   super_admin: { label: ROLE_LABELS.super_admin, icon: ShieldCheck, color: 'var(--primary)' },
   admin: { label: ROLE_LABELS.admin, icon: ShieldCheck, color: 'var(--primary)' },
@@ -14,8 +17,37 @@ const details = {
   chef: { label: ROLE_LABELS.chef, icon: ChefHat, color: 'var(--fresh)' },
 }
 
-export function TeamDirectory({ users, currentUserId, canManageRoles = false }: { users: Member[]; currentUserId: string; canManageRoles?: boolean }) {
+export function TeamDirectory({ users, currentUserId, canManageRoles = false, lockedIds = [] }: { users: Member[]; currentUserId: string; canManageRoles?: boolean; lockedIds?: string[] }) {
   const { t } = useI18n()
+  const router = useRouter()
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [, startTransition] = useTransition()
+  const locked = new Set(lockedIds)
+  async function toggle(user: Member) {
+    if (busyId) return
+    setBusyId(user.id)
+    try {
+      const result = await setMemberActive(user.id, user.active === false)
+      if (result.error) notify('error', result.error)
+      else if (result.success) notify('success', result.success)
+      startTransition(() => router.refresh())
+    } finally {
+      setBusyId(null)
+    }
+  }
+  async function signOut(user: Member) {
+    if (busyId) return
+    const who = user.name || user.email
+    if (!window.confirm(t(`Sign ${who} out on all their devices? They can sign in again with their password.`, `ចាកចេញ ${who} ពីគ្រប់ឧបករណ៍របស់ពួកគេ? ពួកគេអាចចូលវិញដោយប្រើពាក្យសម្ងាត់។`))) return
+    setBusyId(user.id)
+    try {
+      const result = await signOutMember(user.id)
+      if (result.error) notify('error', result.error)
+      else if (result.success) notify('success', result.success)
+    } finally {
+      setBusyId(null)
+    }
+  }
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<string>('all')
   const filtered = users.filter(user => (role === 'all' || normalizeRole(user.role) === role) && `${user.name ?? ''} ${user.email}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -41,10 +73,23 @@ export function TeamDirectory({ users, currentUserId, canManageRoles = false }: 
           <div className="min-w-0 flex-1 basis-[55%] sm:basis-auto">
             <p className="flex flex-wrap items-center gap-2 text-sm font-semibold"><span className="[overflow-wrap:anywhere]">{user.name || t('Unnamed staff member', 'បុគ្គលិកគ្មានឈ្មោះ')}</span>{user.id === currentUserId && <span className="rounded border border-(--bg-border) px-1.5 py-0.5 text-[10px] font-medium text-(--text-secondary)">{t('You', 'អ្នក')}</span>}</p>
             <p className="mt-1 break-all text-xs text-(--text-secondary)">{user.email}</p>
+            {user.active === false ? <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-(--bg-elevated) px-2.5 py-1 text-[10px] font-semibold text-(--text-secondary)"><Pause size={11} aria-hidden="true" />{t('Paused · can’t sign in', 'បានផ្អាក · មិនអាចចូលបាន')}</span>
+              : locked.has(user.id) && <span title={t('Over your plan’s staff allowance', 'លើសចំនួនបុគ្គលិកដែលគម្រោងអនុញ្ញាត')} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--warning,#d97706)_14%,transparent)] px-2.5 py-1 text-[10px] font-semibold text-(--warning,#d97706)"><Lock size={11} aria-hidden="true" />{t('Locked · plan limit', 'ចាក់សោ · កម្រិតគម្រោង')}</span>}
           </div>
           <div className="ml-16 flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-0 sm:justify-end">
             {canManageRoles && (user.role === 'cashier' || user.role === 'chef') && user.id !== currentUserId ? <UserRole id={user.id} role={user.role} /> :
             <span style={{ color: info?.color }} className="inline-flex items-center gap-1.5 rounded-full bg-(--primary-glow) px-3 py-1.5 text-xs font-semibold"><Icon size={13} aria-hidden="true" />{info ? t(info.label) : t('Unknown role', 'តួនាទីមិនស្គាល់')}</span>}
+            {canManageRoles && (user.role === 'cashier' || user.role === 'chef') && user.id !== currentUserId && <button type="button" onClick={() => void toggle(user)} disabled={busyId === user.id}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-(--bg-border) px-3 text-xs font-semibold text-(--text-secondary) transition-colors hover:border-(--primary) hover:text-(--primary) disabled:opacity-50"
+              aria-label={user.active === false ? t(`Resume ${user.name || user.email}`, `បើក ${user.name || user.email} វិញ`) : t(`Pause ${user.name || user.email}`, `ផ្អាក ${user.name || user.email}`)}>
+              {busyId === user.id ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : user.active === false ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+              {user.active === false ? t('Resume', 'បើកវិញ') : t('Pause', 'ផ្អាក')}
+            </button>}
+            {canManageRoles && (user.role === 'cashier' || user.role === 'chef') && user.id !== currentUserId && user.active !== false && <button type="button" onClick={() => void signOut(user)} disabled={busyId === user.id}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-(--bg-border) px-3 text-xs font-semibold text-(--text-secondary) transition-colors hover:border-(--danger) hover:text-(--danger) disabled:opacity-50"
+              aria-label={t(`Sign ${user.name || user.email} out on all devices`, `ចាកចេញ ${user.name || user.email} ពីគ្រប់ឧបករណ៍`)}>
+              <LogOut size={14} aria-hidden="true" />{t('Sign out', 'ចាកចេញ')}
+            </button>}
           </div>
         </li>
       })}

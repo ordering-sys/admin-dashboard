@@ -1,12 +1,12 @@
 import 'server-only'
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/current-user'
+import { getAuthenticatedUser } from '@/lib/current-user'
 import { homeForRole } from '@/lib/roles'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Bilingual } from '@/lib/i18n'
 
 export async function requirePlatformOwner() {
-  const actor = await getCurrentUser()
+  const actor = await getAuthenticatedUser()
   if (!actor) redirect('/auth/login')
   if (actor.role !== 'super_admin') redirect(homeForRole(actor.role))
   return actor
@@ -20,7 +20,7 @@ export function platformToday() {
 export const usableSubscriptionStatuses = ['trial', 'active']
 
 export type PlatformRow ={ id: string; [key: string]: string | number | boolean | null }
-export type Field = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; source?: 'clients' | 'plans'; required?: boolean; min?: number; max?: number }
+export type Field = { name: string; label: Bilingual; type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'password'; options?: string[]; source?: 'clients' | 'plans'; required?: boolean; min?: number; max?: number; maxLength?: number }
 export const platformSections = {
   clients: {
     table: 'platform_restaurants', title: { en: 'Clients & restaurants', km: 'អតិថិជន និងភោជនីយដ្ឋាន' }, description: { en: 'Register restaurants and manage their platform access.', km: 'ចុះឈ្មោះភោជនីយដ្ឋាន និងគ្រប់គ្រងសិទ្ធិចូលប្រើប្រព័ន្ធ។' },
@@ -31,11 +31,11 @@ export const platformSections = {
     ],
   },
   plans: {
-    table: 'platform_plans', title: { en: 'Plans & services', km: 'គម្រោង និងសេវាកម្ម' }, description: { en: 'Price the complete system as a monthly plan, and offer maintenance or support as optional add-ons. Active offers appear on the public Plans page. Staff and table allowances are enforced for each subscribed restaurant.', km: 'កំណត់តម្លៃប្រព័ន្ធទាំងមូលជាគម្រោងប្រចាំខែ ហើយផ្តល់ការថែទាំ ឬជំនួយជាសេវាបន្ថែមស្រេចចិត្ត។ ការផ្តល់ជូនសកម្មបង្ហាញនៅទំព័រគម្រោងសាធារណៈ។ ចំនួនបុគ្គលិក និងតុត្រូវបានកំណត់សម្រាប់ភោជនីយដ្ឋាននីមួយៗដែលបានជាវ។' },
+    table: 'platform_plans', title: { en: 'Plans & services', km: 'គម្រោង និងសេវាកម្ម' }, description: { en: 'Price the complete system as a monthly or yearly plan (a yearly plan with the same tables and staff as a monthly one shows its saving to owners), and offer maintenance or support as optional add-ons. Active offers appear on the public Plans page. Staff and table allowances are enforced for each subscribed restaurant.', km: 'កំណត់តម្លៃប្រព័ន្ធទាំងមូលជាគម្រោងប្រចាំខែ ឬប្រចាំឆ្នាំ (គម្រោងប្រចាំឆ្នាំដែលមានតុ និងបុគ្គលិកដូចគម្រោងប្រចាំខែ នឹងបង្ហាញការសន្សំដល់ម្ចាស់ហាង) ហើយផ្តល់ការថែទាំ ឬជំនួយជាសេវាបន្ថែមស្រេចចិត្ត។ ការផ្តល់ជូនសកម្មបង្ហាញនៅទំព័រគម្រោងសាធារណៈ។ ចំនួនបុគ្គលិក និងតុត្រូវបានកំណត់សម្រាប់ភោជនីយដ្ឋាននីមួយៗដែលបានជាវ។' },
     fields: [
       { name: 'name', label: { en: 'Plan / service name', km: 'ឈ្មោះគម្រោង / សេវាកម្ម' }, required: true },
       { name: 'offering_type', label: { en: 'Offer type', km: 'ប្រភេទការផ្តល់ជូន' }, type: 'select', options: ['system', 'addon'] },
-      { name: 'billing_interval', label: { en: 'Payment frequency (system plans: monthly)', km: 'ភាពញឹកញាប់នៃការទូទាត់ (គម្រោងប្រព័ន្ធ៖ ប្រចាំខែ)' }, type: 'select', options: ['one_time', 'monthly', 'yearly'] },
+      { name: 'billing_interval', label: { en: 'Payment frequency (system plans: monthly or yearly)', km: 'ភាពញឹកញាប់នៃការទូទាត់ (គម្រោងប្រព័ន្ធ៖ ប្រចាំខែ ឬប្រចាំឆ្នាំ)' }, type: 'select', options: ['one_time', 'monthly', 'yearly'] },
       { name: 'price', label: { en: 'Price per payment (USD)', km: 'តម្លៃក្នុងមួយការទូទាត់ (USD)' }, type: 'number', min: 0, required: true },
       { name: 'staff_limit', label: { en: 'Staff allowance (system plans)', km: 'ចំនួនបុគ្គលិកអនុញ្ញាត (គម្រោងប្រព័ន្ធ)' }, type: 'number', min: 1, required: true },
       { name: 'table_limit', label: { en: 'Table allowance (system plans)', km: 'ចំនួនតុអនុញ្ញាត (គម្រោងប្រព័ន្ធ)' }, type: 'number', min: 1, required: true },
@@ -44,7 +44,9 @@ export const platformSections = {
       { name: 'card_style', label: { en: 'Card style on the Plans page', km: 'រចនាប័ទ្មកាតលើទំព័រគម្រោង' }, type: 'select', options: ['standard', 'popular', 'premium'] },
       // A '#rrggbb' colour (lowercase); checked in savePlatformRecord.
       { name: 'accent', label: { en: 'Card colour', km: 'ពណ៌កាត' } },
-      { name: 'perks', label: { en: 'What the plan unlocks', km: 'អ្វីដែលគម្រោងបើកឱ្យប្រើ' } },
+      // A comma-separated list that grows with every template, so it can't share the 200-character
+      // text limit. Matches the database: up to 100 names of up to 60 characters each.
+      { name: 'perks', label: { en: 'What the plan unlocks', km: 'អ្វីដែលគម្រោងបើកឱ្យប្រើ' }, maxLength: 6100 },
     ],
   },
   subscriptions: {
@@ -83,8 +85,8 @@ export function isPlatformSection(value: string): value is PlatformSection {
   return Object.hasOwn(platformSections, value)
 }
 
-export async function loadPlatformRows(table: string) {
+export async function loadPlatformRows(table: string, limit = 500) {
   // All tables here have RLS with no browser policies. Access is server-only.
-  const result = await createAdminClient().from(table).select('*').order('created_at', { ascending: false }).limit(500)
+  const result = await createAdminClient().from(table).select('*').order('created_at', { ascending: false }).limit(limit)
   return { rows: (result.data ?? []) as PlatformRow[], error: !!result.error }
 }

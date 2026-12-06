@@ -146,6 +146,63 @@ function AngkorWatTempleArtwork() {
   </svg>
 }
 
+/* Glass 3D artwork ("Crystal Light") — a glass cube and an orb with a ring, matching owner-website/components/site/glass-3d (no icon library). */
+function Glass3dTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M24 6L39 14.5V31.5L24 40L9 31.5V14.5Z" fill="currentColor" fillOpacity=".2" />
+    <path d="M24 6L39 14.5L24 23L9 14.5Z" fill="currentColor" fillOpacity=".55" />
+    <path d="M9 14.5L24 23L39 14.5M24 23V40" />
+    <path d="M24 23L9 31.5M24 23L39 31.5" strokeWidth="1" strokeDasharray="2 2.5" strokeOpacity=".6" />
+    <path d="M14 17L21 21" strokeLinecap="round" strokeOpacity=".9" />
+  </svg>
+}
+
+function Glass3dOrbArtwork() {
+  return <svg viewBox="0 0 112 112" fill="none" stroke="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <circle cx="62" cy="50" r="30" fill="currentColor" fillOpacity=".35" stroke="none" />
+    <path d="M42 42A22 22 0 0 1 60 26" strokeWidth="4" strokeLinecap="round" />
+    <ellipse cx="56" cy="64" rx="48" ry="16" strokeWidth="5" transform="rotate(-12 56 64)" />
+    <path d="M86 90L96 84V96L86 102L76 96V84Z" fill="currentColor" fillOpacity=".5" stroke="none" />
+  </svg>
+}
+
+/* Wonderful Cartoon artwork ("Storybook World") — a spotted mushroom and a cottage on a hill under a cloud, matching owner-website/components/site/wonder-cartoon (no icon library). */
+function WonderCartoonTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M6 24C6 9 42 9 42 24Q24 28 6 24Z" fill="currentColor" fillOpacity=".35" />
+    <path d="M19 26Q18 36 19 42H29Q30 36 29 26" />
+    <circle cx="16" cy="17" r="2.4" fill="currentColor" stroke="none" />
+    <circle cx="27" cy="14" r="2" fill="currentColor" stroke="none" />
+    <circle cx="34" cy="19" r="1.8" fill="currentColor" stroke="none" />
+  </svg>
+}
+
+function WonderCartoonValleyArtwork() {
+  return <svg viewBox="0 0 112 112" fill="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <path d="M30 34C22 34 21 24 29 23C29 14 41 12 45 19C50 12 62 15 61 24C68 24 69 34 61 34Z" fillOpacity=".45" />
+    <path d="M0 112V82C26 70 52 72 76 80S104 88 112 84V112Z" fillOpacity=".3" />
+    <path d="M36 92V66H64V92ZM30 68L50 50L70 68Z" />
+    <circle cx="86" cy="62" r="12" fillOpacity=".7" />
+    <path d="M85 74V90" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+  </svg>
+}
+
+/* Valentine artwork ("Love Letters") — a heart, and two hearts with a rose bud, matching owner-website/components/site/valentine (no icon library). */
+function ValentineTileArtwork() {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-7" aria-hidden="true" focusable="false">
+    <path d="M24 40C12 31 6 24 6 17C6 11 11 7 16 7C20 7 22.5 9.5 24 12C25.5 9.5 28 7 32 7C37 7 42 11 42 17C42 24 36 31 24 40Z" fill="currentColor" fillOpacity=".3" />
+    <path d="M13 17C13 14 15 12 17.5 12" strokeOpacity=".8" />
+  </svg>
+}
+
+function ValentineHeartsArtwork() {
+  return <svg viewBox="0 0 112 112" fill="currentColor" className="size-28" aria-hidden="true" focusable="false">
+    <path d="M44 96C20 78 8 64 8 50C8 38 17 30 28 30C35 30 40 34 44 40C48 34 53 30 60 30C71 30 80 38 80 50C80 64 68 78 44 96Z" fillOpacity=".45" />
+    <path d="M84 52C74 45 69 39 69 33C69 28 73 24 78 24C81 24 83 26 84 28C85 26 87 24 90 24C95 24 99 28 99 33C99 39 94 45 84 52Z" />
+    <path d="M96 12C90 12 87 17 89 21C91 25 96 24 98 20C100 16 99 12 96 12Z M94 21C92 30 92 40 88 50" fillOpacity=".7" />
+  </svg>
+}
+
 function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)[number]['key']; accent: string; secondary: string }) {
   let tileIcon: ReactNode
   let watermarkIcon: ReactNode
@@ -167,6 +224,15 @@ function FestivalArtwork({ kind, accent, secondary }: { kind: (typeof templates)
   } else if (kind === 'angkor_wat') {
     tileIcon = <AngkorWatTileArtwork />
     watermarkIcon = <AngkorWatTempleArtwork />
+  } else if (kind === 'glass_3d') {
+    tileIcon = <Glass3dTileArtwork />
+    watermarkIcon = <Glass3dOrbArtwork />
+  } else if (kind === 'valentine') {
+    tileIcon = <ValentineTileArtwork />
+    watermarkIcon = <ValentineHeartsArtwork />
+  } else if (kind === 'wonder_cartoon') {
+    tileIcon = <WonderCartoonTileArtwork />
+    watermarkIcon = <WonderCartoonValleyArtwork />
   } else {
     tileIcon = <WaterFestivalTileArtwork />
     watermarkIcon = <WaterFestivalMoonArtwork />

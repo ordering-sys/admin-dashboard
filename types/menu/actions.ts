@@ -102,11 +102,7 @@ export async function saveMenuItem(id: string | null, form: FormData) {
     if (message.includes('Menu item no longer exists')) {
       return { error: t('This menu item could not be updated because it no longer exists. Refresh the menu and try again.', 'មិនអាចធ្វើបច្ចុប្បន្នភាពមុខម្ហូបនេះបានទេ ព្រោះវាលែងមានហើយ។ សូមផ្ទុកម៉ឺនុយឡើងវិញ រួចព្យាយាមម្តងទៀត។') }
     }
-    return {
-      error: message
-        ? t(`Could not save the menu item: ${message}`, `មិនអាចរក្សាទុកមុខម្ហូបបានទេ៖ ${message}`)
-        : t('Could not save the menu item. Refresh and try again.', 'មិនអាចរក្សាទុកមុខម្ហូបបានទេ។ សូមផ្ទុកឡើងវិញ ហើយព្យាយាមម្តងទៀត។'),
-    }
+    return { error: t('Could not save the menu item. Please try again.', 'មិនអាចរក្សាទុកមុខម្ហូបបានទេ។ សូមព្យាយាមម្តងទៀត។') }
   }
   // Keep one Khmer name per category: give the whole category the name just saved.
   if (khmerReady) {

@@ -48,22 +48,44 @@ export async function sendTelegram(message: string) {
   }
 }
 
-/** Tenant operations never fall back to the shared environment chat IDs. */
-export async function sendRestaurantTelegram(restaurantId: string, message: string) {
+/**
+ * Alert for the platform owner (super admin) only, e.g. a KHQR payment that needs a person.
+ * Uses its own chat (PLATFORM_ALERT_CHAT_ID) so billing never reaches a shop's kitchen or
+ * staff chats. Does nothing when it isn't set up, and never throws.
+ */
+export async function sendPlatformAlert(message: string) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  const chatId = process.env.PLATFORM_ALERT_CHAT_ID?.trim()
+  if (!botToken || !chatId) return
+  try {
+    await sendTelegramToChat(botToken, chatId, message)
+  } catch {
+    console.error('Platform alert not sent.')
+  }
+}
+
+/**
+ * Tenant operations never fall back to the shared environment chat IDs.
+ * Returns 'sent', 'no_chat' (the shop has no Telegram connected or turned it off) or 'failed'. Never throws.
+ */
+export async function sendRestaurantTelegram(restaurantId: string, message: string): Promise<'sent' | 'no_chat' | 'failed'> {
   try {
     const settings = await readTelegramSettings(restaurantId, true)
     if (settings) {
-      if (!settings.enabled) return
+      if (!settings.enabled) return 'no_chat'
       await sendTelegramToChat(decryptTelegramToken(settings.token_encrypted, restaurantId), settings.chat_id, message)
-      return
+      return 'sent'
     }
     // Preserve existing per-restaurant chats until an admin connects a dedicated bot.
     const botToken = process.env.TELEGRAM_BOT_TOKEN
-    if (!botToken) return
+    if (!botToken) return 'no_chat'
     const { data, error } = await createAdminClient().from('platform_restaurants').select('telegram_chat_id').eq('id', restaurantId).maybeSingle()
-    if (error || !data?.telegram_chat_id) return
+    if (error) return 'failed'
+    if (!data?.telegram_chat_id) return 'no_chat'
     await sendTelegramToChat(botToken, String(data.telegram_chat_id), message)
+    return 'sent'
   } catch {
-    console.error('Restaurant order notification could not be delivered.')
+    console.error('Restaurant Telegram message could not be delivered.')
+    return 'failed'
   }
 }
