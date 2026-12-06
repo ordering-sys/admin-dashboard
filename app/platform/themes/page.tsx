@@ -1,4 +1,4 @@
-import { requirePlatformOwner } from '@/lib/platform'
+import { requirePlatformStaff } from '@/lib/platform'
 import { getFeatureStatuses } from '@/lib/feature-status'
 import { getT } from '@/lib/i18n-server'
 import { SEASONAL_TEMPLATES } from '@/lib/seasonal-templates'
@@ -7,7 +7,7 @@ import { FeatureStatusBoard, ThemesHeading } from '@/components/FeatureStatusBoa
 
 /** Super admin: switch custom colours and each theme available / maintenance / coming soon / hidden. */
 export default async function PlatformThemesPage() {
-  await requirePlatformOwner()
+  await requirePlatformStaff()
   const t = await getT()
   const statuses = await getFeatureStatuses()
   const features = [

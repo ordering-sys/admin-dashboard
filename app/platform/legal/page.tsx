@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ExternalLink, FileText } from 'lucide-react'
-import { requirePlatformOwner } from '@/lib/platform'
+import { requirePlatformStaff } from '@/lib/platform'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getLang, getT } from '@/lib/i18n-server'
 import { formatCambodiaDateTime } from '@/lib/calendar'
@@ -13,7 +13,7 @@ import { LegalEditor, type LegalHistoryRow } from '@/components/platform/LegalEd
  * Each publish is a new numbered version; older versions stay in the history and can be restored.
  */
 export default async function PlatformLegalPage({ searchParams }: { searchParams: Promise<{ doc?: string }> }) {
-  await requirePlatformOwner()
+  await requirePlatformStaff()
   const [t, lang, params] = await Promise.all([getT(), getLang(), searchParams])
   const kind: LegalKind = params.doc === 'privacy' ? 'privacy' : 'terms'
   const { data, error } = await createAdminClient().from('platform_legal_documents')

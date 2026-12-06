@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { AlertTriangle, CalendarClock, CircleCheck, Clock3, FileText, Receipt, XCircle } from 'lucide-react'
-import { platformToday, requirePlatformOwner } from '@/lib/platform'
+import { platformToday, requirePlatformStaff } from '@/lib/platform'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getLang, getT } from '@/lib/i18n-server'
 import { formatCambodiaDateTime } from '@/lib/calendar'
@@ -28,7 +28,7 @@ const card = 'rounded-2xl border border-(--bg-border) bg-(--bg-card)'
  * downgrades (cancel). Everything below is the record.
  */
 export default async function PlatformPaymentsPage() {
-  await requirePlatformOwner()
+  await requirePlatformStaff()
   const [t, lang] = await Promise.all([getT(), getLang()])
   await recheckOpenPayments(null, 10)
   const db = createAdminClient()

@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { requirePlatformOwner } from '@/lib/platform'
+import { requirePlatformStaff } from '@/lib/platform'
 import { writeAudit } from '@/lib/platform-audit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getT } from '@/lib/i18n-server'
@@ -17,7 +17,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * Each view is written to the audit log.
  */
 export async function startViewAsShop(restaurantId: string): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   if (!uuid.test(restaurantId)) return { error: t('Invalid restaurant.', 'ភោជនីយដ្ឋានមិនត្រឹមត្រូវ។') }
   const db = createAdminClient()
@@ -42,7 +42,7 @@ export async function stopViewAsShop(): Promise<void> {
  * as they are; people just sign in again. Needs database/FORCE-SIGNOUT-SETUP.sql.
  */
 export async function forceSignOut(kind: 'restaurant' | 'account', id: string, _state: FormState, form: FormData): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const reason = String(form.get('reason') ?? '').trim()
   if (!uuid.test(id)) return { error: t('Invalid record.', 'កំណត់ត្រាមិនត្រឹមត្រូវ។') }

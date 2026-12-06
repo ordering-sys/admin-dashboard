@@ -6,7 +6,7 @@ import { headers } from 'next/headers'
 import { checkLogin, loginClientIp, recordLoginFailure } from '@/lib/login-limit'
 import { writeAudit } from '@/lib/platform-audit'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requirePlatformOwner, isPlatformSection, platformSections, platformToday, usableSubscriptionStatuses, type Field } from '@/lib/platform'
+import { requirePlatformOwner, requirePlatformStaff, isPlatformSection, platformSections, platformToday, usableSubscriptionStatuses, type Field } from '@/lib/platform'
 import type { FormState } from '@/lib/platform-schema'
 import { getT } from '@/lib/i18n-server'
 import { isPerk } from '@/lib/perks'
@@ -354,7 +354,7 @@ const supportStatuses = ['open', 'in_progress', 'resolved'] as const
 
 /** Moves a support ticket to another status without re-entering the ticket. Audited like any edit. */
 export async function setSupportStatus(id: string, status: string, _state: FormState, _form: FormData): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   if (!uuid.test(id) || !(supportStatuses as readonly string[]).includes(status)) return { error: t('Invalid request.', 'សំណើមិនត្រឹមត្រូវ។') }
   const db = createAdminClient()
@@ -407,7 +407,7 @@ export async function resetClientAdminPassword(id: string, _state: FormState, fo
 
 /** The signed-in super admin changes their own password; the current password is required. */
 export async function changeOwnPassword(_state: FormState, form: FormData): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const current = String(form.get('current_password') ?? '')
   const password = String(form.get('password') ?? '')

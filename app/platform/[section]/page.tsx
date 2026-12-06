@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { requirePlatformOwner, isPlatformSection, platformSections, loadPlatformRows, platformToday, usableSubscriptionStatuses, type Field, type PlatformRow } from '@/lib/platform'
+import { requirePlatformStaff, isPlatformSection, platformSections, loadPlatformRows, platformToday, usableSubscriptionStatuses, type Field, type PlatformRow } from '@/lib/platform'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PlatformForm } from '@/components/PlatformForm'
 import { PlatformSetupNotice } from '@/components/PlatformSetupNotice'
@@ -28,7 +28,7 @@ const panel = 'rounded-2xl border border-(--bg-border) bg-(--bg-card) p-6'
 const date = (lang: Lang, value: string) => formatCambodiaDateTime(value, lang)
 
 export default async function PlatformSectionPage({ params }: { params: Promise<{ section: string }> }) {
-  await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const { section } = await params
   const lang = await getLang()
   const t = createT(lang)
@@ -88,7 +88,7 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
       }
     }
     const usage = await loadRestaurantUsage(records.rows.map(row => row.id), currentPlanId, plans.rows)
-    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null }))} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} planOptions={plans.rows.filter(plan => plan.offering_type === 'system' && plan.status === 'active' && ['monthly', 'yearly'].includes(String(plan.billing_interval))).map(plan => ({ id: String(plan.id), name: String(plan.name), tableLimit: Number(plan.table_limit), staffLimit: Number(plan.staff_limit), price: Number(plan.price ?? plan.monthly_price ?? 0), interval: String(plan.billing_interval) })).sort((a, b) => a.price - b.price)} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
+    return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null, deleted: !!row.deleted_at }))} isOwner={actor.platformRole !== 'support'} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} planOptions={plans.rows.filter(plan => plan.offering_type === 'system' && plan.status === 'active' && ['monthly', 'yearly'].includes(String(plan.billing_interval))).map(plan => ({ id: String(plan.id), name: String(plan.name), tableLimit: Number(plan.table_limit), staffLimit: Number(plan.staff_limit), price: Number(plan.price ?? plan.monthly_price ?? 0), interval: String(plan.billing_interval) })).sort((a, b) => a.price - b.price)} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
   }
   if (section === 'plans' && !failed && !pricingSchema.error) {
     // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.

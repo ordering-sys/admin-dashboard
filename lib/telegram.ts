@@ -68,7 +68,7 @@ export async function sendPlatformAlert(message: string) {
  * Tenant operations never fall back to the shared environment chat IDs.
  * Returns 'sent', 'no_chat' (the shop has no Telegram connected or turned it off) or 'failed'. Never throws.
  */
-export async function sendRestaurantTelegram(restaurantId: string, message: string): Promise<'sent' | 'no_chat' | 'failed'> {
+export async function sendRestaurantTelegram(restaurantId: string, message: string, source = 'message'): Promise<'sent' | 'no_chat' | 'failed'> {
   try {
     const settings = await readTelegramSettings(restaurantId, true)
     if (settings) {
@@ -80,12 +80,27 @@ export async function sendRestaurantTelegram(restaurantId: string, message: stri
     const botToken = process.env.TELEGRAM_BOT_TOKEN
     if (!botToken) return 'no_chat'
     const { data, error } = await createAdminClient().from('platform_restaurants').select('telegram_chat_id').eq('id', restaurantId).maybeSingle()
-    if (error) return 'failed'
+    if (error) { await recordDeliveryFailure(restaurantId, source, 'Could not read the shop’s chat'); return 'failed' }
     if (!data?.telegram_chat_id) return 'no_chat'
     await sendTelegramToChat(botToken, String(data.telegram_chat_id), message)
     return 'sent'
-  } catch {
+  } catch (error) {
     console.error('Restaurant Telegram message could not be delivered.')
+    await recordDeliveryFailure(restaurantId, source, error instanceof Error ? error.message : null)
     return 'failed'
+  }
+}
+
+/**
+ * Keeps a failed shop message for Platform -> Health (PLATFORM-OPS-SETUP.sql; kept 30 days).
+ * The detail is our own error text, never the bot token. Never throws.
+ */
+export async function recordDeliveryFailure(restaurantId: string | null, source: string, detail: string | null) {
+  try {
+    const { error } = await createAdminClient().from('platform_delivery_failures')
+      .insert({ restaurant_id: restaurantId, channel: 'telegram', source: source.slice(0, 40), detail: detail ? detail.slice(0, 300) : null })
+    if (error && error.code !== '42P01' && error.code !== 'PGRST205') console.error('Delivery failure not recorded:', error.message)
+  } catch {
+    // Health logging must never break the message flow.
   }
 }

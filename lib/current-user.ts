@@ -18,6 +18,8 @@ type CurrentUser = {
   subscriptionDaysLeft: number | null
   /** Set when the super admin is viewing a shop (lib/view-as.ts): pages load, every change is refused. */
   viewOnly?: boolean
+  /** Super admins only: owner = full control, support = helper (PLATFORM-OPS-SETUP.sql). */
+  platformRole?: 'owner' | 'support'
 }
 
 export async function getAuthenticatedUser(): Promise<CurrentUser | null> {
@@ -52,7 +54,9 @@ export async function getAuthenticatedUser(): Promise<CurrentUser | null> {
       else if (await isStaffLocked(data.id, data.role, data.restaurant_id)) return null
     }
   }
-  return { id: data.id, role: data.role, restaurantId: data.restaurant_id ?? null, restaurantName, workspaceReady, subscription, subscriptionDaysLeft }
+  // Before PLATFORM-OPS-SETUP.sql the column is missing, so every super admin stays an owner.
+  const platformRole = data.role === 'super_admin' ? (data.platform_role === 'support' ? 'support' : 'owner') : undefined
+  return { id: data.id, role: data.role, restaurantId: data.restaurant_id ?? null, restaurantName, workspaceReady, subscription, subscriptionDaysLeft, platformRole }
 }
 
 // API routes and mutations keep denying operational access until setup is complete.

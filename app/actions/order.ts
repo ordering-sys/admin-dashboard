@@ -56,7 +56,8 @@ export async function advanceOrderStatus(orderId: string) {
       `✅ <b>រួចរាល់ / Order ready</b>\n\n` +
         `📋 Order #${orderId.slice(0, 8)}\n` +
         `🪑 តុ / Table: ${escapeTelegramHtml(String(order.table_id))}\n` +
-        (trackingUrl ? `\n🔗 Tracking: ${escapeTelegramHtml(trackingUrl)}` : '')
+        (trackingUrl ? `\n🔗 Tracking: ${escapeTelegramHtml(trackingUrl)}` : ''),
+      'order_ready',
     )
   }
 

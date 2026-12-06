@@ -70,7 +70,7 @@ export async function sendPlanReminders(): Promise<ReminderResult | null> {
     // Claim first, so two runs at once never send the same reminder twice.
     const claim = await db.rpc('platform_claim_reminder', { p_subscription_id: row.subscription_id, p_period_end: row.period_end, p_stage: row.stage })
     if (claim.error || claim.data !== true) { skipped++; continue }
-    const result = await sendRestaurantTelegram(row.restaurant_id, reminderText(row))
+    const result = await sendRestaurantTelegram(row.restaurant_id, reminderText(row), 'plan_reminder')
     if (result === 'failed') {
       // Give the claim back so the next daily run tries again.
       await db.rpc('platform_release_reminder', { p_subscription_id: row.subscription_id, p_period_end: row.period_end, p_stage: row.stage })

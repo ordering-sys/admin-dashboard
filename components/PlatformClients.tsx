@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
-import { BarChart3, Building2, Check, Ellipsis, Globe, Pencil, ChevronRight, CirclePause, Clock3, Info, KeyRound, Plus, Search, ShieldCheck, ShieldOff, UserPlus, Users, X, Eye, LogOut } from 'lucide-react'
+import { BarChart3, Building2, Check, Ellipsis, Globe, Pencil, ChevronRight, CirclePause, Clock3, Info, KeyRound, Plus, Search, ShieldCheck, ShieldOff, UserPlus, Users, X, Eye, LogOut, Download, Trash2 } from 'lucide-react'
 import { PlatformForm } from '@/components/PlatformForm'
 import { activateWorkspace, createClientAdmin, deactivateWorkspace, resetClientAdminPassword, savePlatformRecord, setClientAdminAccess, setRestaurantSuspended } from '@/app/platform/actions'
 import { optionLabel, type FormField } from '@/lib/platform-schema'
@@ -10,22 +10,23 @@ import { useI18n } from '@/components/LanguageProvider'
 import { Select } from '@/components/Select'
 import { AdminDomainForm } from '@/components/AdminDomainForm'
 import { forceSignOut, startViewAsShop } from '@/app/platform/session-actions'
+import { deleteRestaurantData } from '@/app/platform/data-actions'
 import { RestaurantUsagePanel, UsageSummary, type PlanOption, type RestaurantUsage } from '@/components/platform/RestaurantUsage'
 import styles from './PlatformClients.module.css'
 
 export type { RestaurantUsage }
 
-type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; admin_domain: string | null; subscription: { plan: string; plan_id: string; status: string; period_end: string } | null; usage: RestaurantUsage | null }
+type Restaurant = { id: string; name: string; contact_email: string; status: string; operations_enabled: boolean; admin_domain: string | null; subscription: { plan: string; plan_id: string; status: string; period_end: string } | null; usage: RestaurantUsage | null; deleted?: boolean }
 type Account = { id: string; name: string; email: string; restaurant_id: string | null; active: boolean }
-type DialogState = { kind: 'restaurant'; row?: Restaurant } | { kind: 'admin'; restaurantId?: string } | { kind: 'access'; row: Account } | { kind: 'setup'; row: Restaurant } | { kind: 'domain'; row: Restaurant } | { kind: 'usage'; row: Restaurant } | { kind: 'suspend'; row: Restaurant } | { kind: 'view'; row: Restaurant } | { kind: 'signout'; row: Restaurant }
+type DialogState = { kind: 'restaurant'; row?: Restaurant } | { kind: 'admin'; restaurantId?: string } | { kind: 'access'; row: Account } | { kind: 'setup'; row: Restaurant } | { kind: 'domain'; row: Restaurant } | { kind: 'usage'; row: Restaurant } | { kind: 'suspend'; row: Restaurant } | { kind: 'view'; row: Restaurant } | { kind: 'signout'; row: Restaurant } | { kind: 'delete'; row: Restaurant }
 
-export function PlatformClients({ restaurants, accounts, restaurantFields, planOptions = [], adminDomainRoot = null, adminMainDomain = null }: { restaurants: Restaurant[]; accounts: Account[]; restaurantFields: FormField[]; planOptions?: PlanOption[]; adminDomainRoot?: string | null; adminMainDomain?: string | null }) {
+export function PlatformClients({ restaurants, accounts, restaurantFields, planOptions = [], adminDomainRoot = null, adminMainDomain = null, isOwner = true }: { isOwner?: boolean; restaurants: Restaurant[]; accounts: Account[]; restaurantFields: FormField[]; planOptions?: PlanOption[]; adminDomainRoot?: string | null; adminMainDomain?: string | null }) {
   const { t } = useI18n()
   const [tab, setTab] = useState<'restaurants' | 'accounts'>('restaurants')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [dialogState, setDialog] = useState<DialogState | null>(null)
-  const dialog = dialogState?.kind === 'setup' || dialogState?.kind === 'usage' || dialogState?.kind === 'suspend' || dialogState?.kind === 'view' || dialogState?.kind === 'signout'
+  const dialog = dialogState?.kind === 'setup' || dialogState?.kind === 'usage' || dialogState?.kind === 'suspend' || dialogState?.kind === 'view' || dialogState?.kind === 'signout' || dialogState?.kind === 'delete'
     ? { ...dialogState, row: restaurants.find(row => row.id === dialogState.row.id) ?? dialogState.row }
     : dialogState?.kind === 'access'
       ? { ...dialogState, row: accounts.find(row => row.id === dialogState.row.id) ?? dialogState.row }
@@ -39,7 +40,7 @@ export function PlatformClients({ restaurants, accounts, restaurantFields, planO
   const lookups = { restaurant_id: restaurants.map(row => ({ id: row.id, name: row.name })) }
   const total = tab === 'restaurants' ? restaurants.length : accounts.length
   const shown = tab === 'restaurants' ? visibleRestaurants.length : visibleAccounts.length
-  const dialogTitle = dialog?.kind === 'view' ? t('View as shop', 'មើលជាហាង') : dialog?.kind === 'signout' ? t('Sign everyone out', 'ចាកចេញគ្រប់គ្នា') : dialog?.kind === 'suspend' ? dialog.row.status === 'suspended' ? t('Reactivate restaurant', 'ដំណើរការភោជនីយដ្ឋានឡើងវិញ') : t('Suspend restaurant', 'ផ្អាកភោជនីយដ្ឋាន') : dialog?.kind === 'usage' ? t('Usage & staff', 'ការប្រើប្រាស់ និងបុគ្គលិក') : dialog?.kind === 'domain' ? t('Admin address', 'អាសយដ្ឋានអ្នកគ្រប់គ្រង') : dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : t('Manage admin account', 'គ្រប់គ្រងគណនីអ្នកគ្រប់គ្រង')
+  const dialogTitle = dialog?.kind === 'delete' ? t('Delete shop data', 'លុបទិន្នន័យហាង') : dialog?.kind === 'view' ? t('View as shop', 'មើលជាហាង') : dialog?.kind === 'signout' ? t('Sign everyone out', 'ចាកចេញគ្រប់គ្នា') : dialog?.kind === 'suspend' ? dialog.row.status === 'suspended' ? t('Reactivate restaurant', 'ដំណើរការភោជនីយដ្ឋានឡើងវិញ') : t('Suspend restaurant', 'ផ្អាកភោជនីយដ្ឋាន') : dialog?.kind === 'usage' ? t('Usage & staff', 'ការប្រើប្រាស់ និងបុគ្គលិក') : dialog?.kind === 'domain' ? t('Admin address', 'អាសយដ្ឋានអ្នកគ្រប់គ្រង') : dialog?.kind === 'setup' ? t('Workspace setup', 'ការរៀបចំកន្លែងធ្វើការ') : dialog?.kind === 'restaurant' ? dialog.row ? t('Edit restaurant', 'កែភោជនីយដ្ឋាន') : t('Add a restaurant', 'បន្ថែមភោជនីយដ្ឋាន') : dialog?.kind === 'admin' ? t('Create client admin', 'បង្កើតអ្នកគ្រប់គ្រងអតិថិជន') : t('Manage admin account', 'គ្រប់គ្រងគណនីអ្នកគ្រប់គ្រង')
   const setupAdmins = dialog?.kind === 'setup' ? accounts.filter(account => account.restaurant_id === dialog.row.id && account.active !== false) : []
 
   useEffect(() => {
@@ -90,11 +91,13 @@ export function PlatformClients({ restaurants, accounts, restaurantFields, planO
         <div className={styles.columnHead}><span>{t('Restaurant', 'ភោជនីយដ្ឋាន')}</span><span>{t('Status', 'ស្ថានភាព')}</span><span>{t('Workspace', 'កន្លែងធ្វើការ')}</span><span>{t('Actions', 'សកម្មភាព')}</span></div>
         {visibleRestaurants.map(row => <article key={row.id} className={styles.row}>
           <div className={styles.identity}><span className={styles.avatar}>{row.name.trim().slice(0, 1).toUpperCase() || 'R'}</span><div><h3>{row.name}</h3><p>{row.contact_email}</p><UsageSummary usage={row.usage} /></div></div>
-          <div><Status value={row.status} /></div>
+          <div>{row.deleted ? <span className={styles.badge} data-status="suspended"><Trash2 size={12} />{t('Data deleted', 'ទិន្នន័យបានលុប')}</span> : <Status value={row.status} />}</div>
           <button className={styles.setupLink} onClick={() => setDialog({ kind: 'setup', row })} aria-label={t(`View workspace setup for ${row.name}`, `មើលការរៀបចំកន្លែងធ្វើការសម្រាប់ ${row.name}`)}><span>{row.operations_enabled ? <><Check size={15} />{t('Setup complete', 'ការរៀបចំរួចរាល់')}</> : <><Clock3 size={15} />{t('Setup required', 'ត្រូវការរៀបចំ')}</>}</span><small>{t('View setup', 'មើលការរៀបចំ')}<ChevronRight size={12} /></small></button>
           <div className={styles.rowActions}>
             <button className={styles.usageButton} onClick={() => setDialog({ kind: 'usage', row })}><BarChart3 size={15} aria-hidden />{t('Usage', 'ការប្រើប្រាស់')}<span className="sr-only"> {row.name}</span></button>
-            <RowMenu label={t(`More actions for ${row.name}`, `សកម្មភាពបន្ថែមសម្រាប់ ${row.name}`)} items={[
+            <RowMenu label={t(`More actions for ${row.name}`, `សកម្មភាពបន្ថែមសម្រាប់ ${row.name}`)} items={row.deleted ? [
+              ...(isOwner ? [{ icon: Download, label: t('Export data', 'នាំចេញទិន្នន័យ'), onSelect: () => downloadExport(row.id) }] : []),
+            ] : [
               { icon: Pencil, label: t('Edit restaurant', 'កែភោជនីយដ្ឋាន'), onSelect: () => setDialog({ kind: 'restaurant', row }) },
               { icon: Globe, label: t('Admin address', 'អាសយដ្ឋានអ្នកគ្រប់គ្រង'), hint: row.admin_domain ?? undefined, onSelect: () => setDialog({ kind: 'domain', row }) },
               { icon: UserPlus, label: t('Create admin', 'បង្កើតអ្នកគ្រប់គ្រង'), onSelect: () => setDialog({ kind: 'admin', restaurantId: row.id }) },
@@ -103,6 +106,10 @@ export function PlatformClients({ restaurants, accounts, restaurantFields, planO
               row.status === 'suspended'
                 ? { icon: ShieldCheck, label: t('Reactivate restaurant', 'ដំណើរការភោជនីយដ្ឋានឡើងវិញ'), onSelect: () => setDialog({ kind: 'suspend', row }) }
                 : { icon: CirclePause, label: t('Suspend restaurant', 'ផ្អាកភោជនីយដ្ឋាន'), onSelect: () => setDialog({ kind: 'suspend', row }) },
+              ...(isOwner ? [
+                { icon: Download, label: t('Export data', 'នាំចេញទិន្នន័យ'), hint: 'JSON', onSelect: () => downloadExport(row.id) },
+                { icon: Trash2, label: t('Delete shop data', 'លុបទិន្នន័យហាង'), onSelect: () => setDialog({ kind: 'delete', row }) },
+              ] : []),
             ]} />
           </div>
         </article>)}
@@ -119,10 +126,10 @@ export function PlatformClients({ restaurants, accounts, restaurantFields, planO
     </section>
 
     {dialog && <dialog ref={dialogRef} className={`${styles.dialog} ${dialog.kind === 'usage' ? styles.dialogWide : ''}`} aria-labelledby={titleId} onCancel={() => setDialog(null)} onClick={event => { if (event.target === event.currentTarget) setDialog(null) }}>
-      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'usage' ? <Users size={22} /> : dialog.kind === 'restaurant' || dialog.kind === 'setup' || dialog.kind === 'domain' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'usage' ? `${dialog.row.name}${dialog.row.subscription ? ` · ${dialog.row.subscription.plan}` : ''}` : dialog.kind === 'setup' || dialog.kind === 'domain' || dialog.kind === 'suspend' || dialog.kind === 'view' || dialog.kind === 'signout' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : `${dialog.row.name || ''}${dialog.row.name ? ' · ' : ''}${dialog.row.email}`}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
+      <div className={styles.dialogHeader}><div><span className={styles.dialogIcon}>{dialog.kind === 'usage' ? <Users size={22} /> : dialog.kind === 'restaurant' || dialog.kind === 'setup' || dialog.kind === 'domain' ? <Building2 size={22} /> : <UserPlus size={22} />}</span><h2 id={titleId}>{dialogTitle}</h2><p>{dialog.kind === 'usage' ? `${dialog.row.name}${dialog.row.subscription ? ` · ${dialog.row.subscription.plan}` : ''}` : dialog.kind === 'setup' || dialog.kind === 'domain' || dialog.kind === 'suspend' || dialog.kind === 'view' || dialog.kind === 'signout' || dialog.kind === 'delete' ? dialog.row.name : dialog.kind === 'restaurant' ? t('Keep the restaurant’s details and access status up to date.', 'រក្សាព័ត៌មាន និងស្ថានភាពសិទ្ធិរបស់ភោជនីយដ្ឋានឱ្យទាន់សម័យ។') : dialog.kind === 'admin' ? t('Connect a restaurant owner to their workspace.', 'ភ្ជាប់ម្ចាស់ភោជនីយដ្ឋានទៅកន្លែងធ្វើការរបស់ពួកគេ។') : `${dialog.row.name || ''}${dialog.row.name ? ' · ' : ''}${dialog.row.email}`}</p></div><button aria-label={t('Close dialog', 'បិទផ្ទាំង')} onClick={() => setDialog(null)}><X size={20} /></button></div>
 
       <div className={styles.dialogBody}>
-        {dialog.kind === 'view' ? <ViewAsPanel row={dialog.row} /> : dialog.kind === 'signout' ? <SignOutPanel kind="restaurant" id={dialog.row.id} name={dialog.row.name} /> : dialog.kind === 'suspend' ? <SuspendPanel row={dialog.row} /> : dialog.kind === 'usage' ? <RestaurantUsagePanel usage={dialog.row.usage} restaurantId={dialog.row.id} subscription={dialog.row.subscription} plans={planOptions} /> : dialog.kind === 'domain' ? <AdminDomainForm key={dialog.row.id} restaurantId={dialog.row.id} domain={dialog.row.admin_domain} root={adminDomainRoot} mainDomain={adminMainDomain} /> : dialog.kind === 'setup' ? <div className={styles.setupGuide}>
+        {dialog.kind === 'delete' ? <DeletePanel row={dialog.row} /> : dialog.kind === 'view' ? <ViewAsPanel row={dialog.row} /> : dialog.kind === 'signout' ? <SignOutPanel kind="restaurant" id={dialog.row.id} name={dialog.row.name} /> : dialog.kind === 'suspend' ? <SuspendPanel row={dialog.row} /> : dialog.kind === 'usage' ? <RestaurantUsagePanel usage={dialog.row.usage} restaurantId={dialog.row.id} subscription={dialog.row.subscription} plans={planOptions} /> : dialog.kind === 'domain' ? <AdminDomainForm key={dialog.row.id} restaurantId={dialog.row.id} domain={dialog.row.admin_domain} root={adminDomainRoot} mainDomain={adminMainDomain} /> : dialog.kind === 'setup' ? <div className={styles.setupGuide}>
           <ol className={styles.checklist}>
             {[
               { key: 'register', title: t('Register restaurant', 'ចុះឈ្មោះភោជនីយដ្ឋាន'), done: true, detail: t('The restaurant has been added to your platform.', 'ភោជនីយដ្ឋានត្រូវបានបន្ថែមទៅប្រព័ន្ធរបស់អ្នក។') },
@@ -194,6 +201,38 @@ function ViewAsPanel({ row }: { row: Restaurant }) {
     {!row.operations_enabled && <p className="text-sm text-(--text-secondary)">{t('This shop’s workspace isn’t set up yet, so there is nothing to view.', 'កន្លែងធ្វើការរបស់ហាងនេះមិនទាន់រៀបចំនៅឡើយ ដូច្នេះគ្មានអ្វីត្រូវមើលទេ។')}</p>}
     {error && <p role="alert" className="text-sm text-(--danger)">{error}</p>}
     <button type="button" className={styles.primary} onClick={open} disabled={pending || !row.operations_enabled}><Eye size={16} aria-hidden />{pending ? t('Opening…', 'កំពុងបើក…') : t('Open shop admin', 'បើកផ្ទាំងគ្រប់គ្រងហាង')}</button>
+  </div>
+}
+
+/** Starts the JSON download of one shop's data (the route sends it as an attachment). */
+function downloadExport(id: string) {
+  const link = document.createElement('a')
+  link.href = `/platform/export/${id}`
+  link.download = ''
+  link.click()
+}
+
+/** Permanently deletes a suspended shop's data, after an export and with its name typed to confirm. */
+function DeletePanel({ row }: { row: Restaurant }) {
+  const { t } = useI18n()
+  const ready = row.status === 'suspended'
+  return <div className="grid gap-4">
+    <ul className="grid gap-2 rounded-xl border border-(--danger)/40 p-4 text-sm leading-6">
+      {[
+        t('Deleted for good: menu, photos, tables, orders, owner and staff accounts, Telegram and website settings. This can’t be undone.', 'លុបជាអចិន្ត្រៃយ៍៖ ម៉ឺនុយ រូបភាព តុ ការកុម្ម៉ង់ គណនីម្ចាស់ និងបុគ្គលិក ការកំណត់ Telegram និងគេហទំព័រ។ មិនអាចត្រឡប់វិញបានទេ។'),
+        t('Kept: payments and subscriptions (billing records the law asks you to keep), under the name “Deleted shop”, and the audit log.', 'រក្សាទុក៖ ការបង់ប្រាក់ និងការជាវ (កំណត់ត្រាវិក្កយបត្រដែលច្បាប់តម្រូវឱ្យរក្សាទុក) ក្រោមឈ្មោះ “ហាងដែលបានលុប” និងកំណត់ហេតុសវនកម្ម។'),
+        t('Export the data first and give it to the owner if they asked for it.', 'សូមនាំចេញទិន្នន័យជាមុនសិន ហើយផ្តល់ឱ្យម្ចាស់ហាង ប្រសិនបើពួកគេបានស្នើ។'),
+      ].map(line => <li key={line} className="flex gap-2"><span aria-hidden className="text-(--danger)">•</span>{line}</li>)}
+    </ul>
+    <a href={`/platform/export/${row.id}`} className={styles.secondary}><Download size={16} aria-hidden />{t('Export data first (JSON)', 'នាំចេញទិន្នន័យជាមុន (JSON)')}</a>
+    {ready ? <PlatformForm key={`delete-${row.id}`} action={deleteRestaurantData.bind(null, row.id)} tone="danger"
+      fields={[
+        { name: 'confirm_name', label: { en: `Type the shop’s name to confirm: ${row.name}`, km: `វាយឈ្មោះហាងដើម្បីបញ្ជាក់៖ ${row.name}` }, required: true },
+        { name: 'reason', label: { en: 'Reason (for the audit log)', km: 'មូលហេតុ (សម្រាប់កំណត់ហេតុសវនកម្ម)' }, required: true },
+      ]}
+      label={t('Delete shop data for good', 'លុបទិន្នន័យហាងជាអចិន្ត្រៃយ៍')}
+      confirmMessage={t(`Delete all of ${row.name}’s data? This can’t be undone.`, `លុបទិន្នន័យទាំងអស់របស់ ${row.name}? មិនអាចត្រឡប់វិញបានទេ។`)} />
+      : <p role="status" className="rounded-xl bg-(--bg-elevated) p-3 text-sm">{t('Suspend the shop first (⋯ → Suspend restaurant). That signs everyone out and stops orders before anything is deleted.', 'សូមផ្អាកហាងជាមុនសិន (⋯ → ផ្អាកភោជនីយដ្ឋាន)។ វានឹងចាកចេញគ្រប់គ្នា និងបញ្ឈប់ការកុម្ម៉ង់ មុនពេលលុបអ្វីៗ។')}</p>}
   </div>
 }
 

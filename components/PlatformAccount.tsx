@@ -7,13 +7,13 @@ import type { FormState } from '@/lib/platform-schema'
 import { PlatformForm } from '@/components/PlatformForm'
 import { changeOwnPassword } from '@/app/platform/actions'
 import {
-  confirmTwoStep, disableTwoStep, renewBackupCodes, startTwoStep, turnOffSuperAdmin, updateOwnProfile,
+  confirmTwoStep, disableTwoStep, renewBackupCodes, startTwoStep, turnOffSuperAdmin, updateOwnProfile, makeSuperAdminSupport,
 } from '@/app/platform/account-actions'
 import { useI18n } from '@/components/LanguageProvider'
 import { formatCambodiaDateTime } from '@/lib/calendar'
 import { Avatar, Badge, PageHeading, card, ghostButton, primaryButton } from '@/components/platform/PlatformUi'
 
-export type SuperAdminRow = { id: string; name: string; email: string; active: boolean; twoStep: boolean; me: boolean }
+export type SuperAdminRow = { id: string; name: string; email: string; active: boolean; twoStep: boolean; me: boolean; role: 'owner' | 'support' }
 type TwoStepInfo = { available: boolean; enabled: boolean; enabledAt: string | null; backupLeft: number }
 
 const CONFIRM_PASSWORD = { name: 'current_password', label: { en: 'Your current password (to confirm)', km: 'ពាក្យសម្ងាត់បច្ចុប្បន្នរបស់អ្នក (ដើម្បីបញ្ជាក់)' }, type: 'password' as const, required: true }
@@ -281,9 +281,11 @@ function SuperAdmins({ admins }: { admins: SuperAdminRow[] }) {
   const { t } = useI18n()
   const [open, setOpen] = useState<string | null>(null)
   const activeCount = admins.filter(admin => admin.active).length
+  // Only owners manage other super admins; a support helper just sees the list.
+  const iAmOwner = admins.find(admin => admin.me)?.role === 'owner'
 
   return <Section id="admins-title" icon={Users} title={t('Super admins', 'អ្នកគ្រប់គ្រងប្រព័ន្ធ')}
-    hint={t(`${activeCount} active. To add one, turn one back on or reset a lost phone, use database/ADD-SUPER-ADMIN.sql in Supabase.`, `${activeCount} សកម្ម។ ដើម្បីបន្ថែម បើកវិញ ឬកំណត់ទូរស័ព្ទបាត់ឡើងវិញ សូមប្រើ database/ADD-SUPER-ADMIN.sql នៅក្នុង Supabase។`)}>
+    hint={t(`${activeCount} active. Owners have full control; support helpers can look and help but not change money, plans or settings. To add one, turn one back on or reset a lost phone, use database/ADD-SUPER-ADMIN.sql in Supabase.`, `${activeCount} សកម្ម។ ម្ចាស់មានសិទ្ធិពេញលេញ អ្នកជំនួយអាចមើល និងជួយ ប៉ុន្តែមិនអាចផ្លាស់ប្តូរប្រាក់ គម្រោង ឬការកំណត់បានទេ។ ដើម្បីបន្ថែម បើកវិញ ឬកំណត់ទូរស័ព្ទបាត់ឡើងវិញ សូមប្រើ database/ADD-SUPER-ADMIN.sql នៅក្នុង Supabase។`)}>
     <ul className="divide-y divide-(--bg-border)">
       {admins.map(admin => <li key={admin.id} className="py-3 first:pt-0 last:pb-0">
         <div className="flex flex-wrap items-center gap-3">
@@ -293,15 +295,20 @@ function SuperAdmins({ admins }: { admins: SuperAdminRow[] }) {
             <p className="truncate text-sm text-(--text-secondary)">{admin.email}</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
+            {admin.role === 'support' ? <Badge tone="muted">{t('Support', 'ជំនួយ')}</Badge> : <Badge tone="info">{t('Owner', 'ម្ចាស់')}</Badge>}
             {admin.active ? <Badge tone="ok">{t('Active', 'សកម្ម')}</Badge> : <Badge tone="muted">{t('Turned off', 'បានបិទ')}</Badge>}
             {admin.twoStep ? <Badge tone="info" icon={Smartphone}>{t('Two-step', 'ពីរជំហាន')}</Badge> : <Badge tone="muted">{t('Password only', 'តែពាក្យសម្ងាត់')}</Badge>}
           </div>
-          {!admin.me && admin.active && open !== admin.id &&
-            <button type="button" onClick={() => setOpen(admin.id)} className={`${ghostButton} hover:border-(--danger)! hover:text-(--danger)!`}>{t('Turn off', 'បិទ')}</button>}
+          {iAmOwner && !admin.me && admin.active && open !== admin.id &&
+            <button type="button" onClick={() => setOpen(admin.id)} className={ghostButton}>{t('Manage', 'គ្រប់គ្រង')}</button>}
         </div>
         {open === admin.id && <div className="mt-3 max-w-lg rounded-xl border border-(--bg-border) bg-(--bg-surface) p-4">
           <p className="mb-3 text-sm">{t('For an account that may be compromised. They are signed out at once and can’t sign in until turned back on in the database. Their history is kept.', 'សម្រាប់គណនីដែលអាចត្រូវបានលួច។ ពួកគេនឹងចាកចេញភ្លាម ហើយមិនអាចចូលបានរហូតដល់បើកវិញនៅក្នុងមូលដ្ឋានទិន្នន័យ។ ប្រវត្តិរបស់ពួកគេត្រូវបានរក្សាទុក។')}</p>
           <PlatformForm action={turnOffSuperAdmin.bind(null, admin.id)} tone="danger" fields={[CONFIRM_PASSWORD]} label={t('Turn off', 'បិទ')} />
+          {admin.role === 'owner' && <div className="mt-4 border-t border-(--bg-border) pt-4">
+            <p className="mb-3 text-sm">{t('Change to support: they can still look at everything, view a shop read-only, sign people out and answer support requests, but can’t change money, plans, shops or settings. Making someone an owner again is done in the database (ADD-SUPER-ADMIN.sql, section 6).', 'ប្តូរទៅជាជំនួយ៖ ពួកគេនៅតែអាចមើលគ្រប់យ៉ាង មើលហាងដោយមិនកែប្រែ ចាកចេញមនុស្ស និងឆ្លើយសំណើជំនួយ ប៉ុន្តែមិនអាចផ្លាស់ប្តូរប្រាក់ គម្រោង ហាង ឬការកំណត់បានទេ។ ការធ្វើឱ្យនរណាម្នាក់ជាម្ចាស់វិញ ត្រូវធ្វើនៅក្នុងមូលដ្ឋានទិន្នន័យ (ADD-SUPER-ADMIN.sql ផ្នែកទី 6)។')}</p>
+            <PlatformForm action={makeSuperAdminSupport.bind(null, admin.id)} fields={[CONFIRM_PASSWORD]} label={t('Change to support', 'ប្តូរទៅជាជំនួយ')} />
+          </div>}
           <button type="button" onClick={() => setOpen(null)} className={`${ghostButton} mt-3`}>{t('Close', 'បិទ')}</button>
         </div>}
       </li>)}

@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs'
 import QRCode from 'qrcode'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
-import { requirePlatformOwner } from '@/lib/platform'
+import { requirePlatformOwner, requirePlatformStaff } from '@/lib/platform'
 import { getT } from '@/lib/i18n-server'
 import { checkLogin, loginClientIp, recordLoginFailure } from '@/lib/login-limit'
 import { writeAudit } from '@/lib/platform-audit'
@@ -52,7 +52,7 @@ const done = () => revalidatePath('/platform/account')
 
 /** Changes the signed-in super admin's own name and sign-in email. */
 export async function updateOwnProfile(_state: FormState, form: FormData): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const name = String(form.get('name') ?? '').trim()
   const email = String(form.get('email') ?? '').trim().toLowerCase()
@@ -82,7 +82,7 @@ export type TwoStepCodes = { error?: string; backupCodes?: string[] }
 
 /** Makes a fresh authenticator secret and returns its QR code. Nothing is on until a code is confirmed. */
 export async function startTwoStep(): Promise<TwoStepStart> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const db = createAdminClient()
   const { data: me } = await db.from('admin_users').select('*').eq('id', actor.id).maybeSingle()
@@ -99,7 +99,7 @@ export async function startTwoStep(): Promise<TwoStepStart> {
 
 /** Turns two-step sign-in on after the first code checks out; returns the backup codes once. */
 export async function confirmTwoStep(code: string): Promise<TwoStepCodes> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const clean = String(code ?? '').replace(/\s/g, '')
   if (!/^\d{6}$/.test(clean)) return { error: t('Enter the 6-digit code from your app.', 'សូមបញ្ចូលលេខកូដ 6 ខ្ទង់ពីកម្មវិធីរបស់អ្នក។') }
@@ -127,7 +127,7 @@ export async function confirmTwoStep(code: string): Promise<TwoStepCodes> {
 
 /** Turns my own two-step sign-in off: needs my password and a current code (or a backup code). */
 export async function disableTwoStep(_state: FormState, form: FormData): Promise<FormState> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const check = await confirmMe(actor.id, String(form.get('current_password') ?? ''), t)
   if ('error' in check) return check
@@ -146,7 +146,7 @@ export async function disableTwoStep(_state: FormState, form: FormData): Promise
 
 /** Replaces my backup codes (the old ones stop working); needs a current authenticator code. */
 export async function renewBackupCodes(code: string): Promise<TwoStepCodes> {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const t = await getT()
   const db = createAdminClient()
   const { data: me } = await db.from('admin_users').select('*').eq('id', actor.id).maybeSingle()
@@ -190,4 +190,31 @@ export async function turnOffSuperAdmin(id: string, _state: FormState, form: For
   await writeAudit(db, actor.id, 'accounts', id, 'Turned off super admin', { id, email: target.email, active: true }, { id, email: target.email, active: false })
   done()
   return { success: t(`${target.name || target.email} is turned off and signed out. Turn them back on in the database.`, `${target.name || target.email} ត្រូវបានបិទ និងចាកចេញ។ បើកវិញនៅក្នុងមូលដ្ឋានទិន្នន័យ។`) }
+}
+
+/**
+ * Lowers another super admin to the support role (look, view a shop, sign people out; no changes
+ * to money, plans, shops or settings). Raising someone to owner is done in the database only
+ * (ADD-SUPER-ADMIN.sql, section 6), for the same reason adding an admin is.
+ */
+export async function makeSuperAdminSupport(id: string, _state: FormState, form: FormData): Promise<FormState> {
+  const actor = await requirePlatformOwner()
+  const t = await getT()
+  if (!uuid.test(id)) return { error: t('Invalid account.', 'គណនីមិនត្រឹមត្រូវ។') }
+  if (id === actor.id) return { error: t('You can’t change your own role.', 'អ្នកមិនអាចប្តូរតួនាទីផ្ទាល់ខ្លួនបានទេ។') }
+  const check = await confirmMe(actor.id, String(form.get('current_password') ?? ''), t)
+  if ('error' in check) return check
+  const db = createAdminClient()
+  // You stay an owner yourself, so at least one owner is always left.
+  const { data: target, error } = await db.from('admin_users').update({ platform_role: 'support' })
+    .eq('id', id).eq('role', 'super_admin').or('platform_role.is.null,platform_role.eq.owner').select('id, email').maybeSingle()
+  if (error) {
+    return { error: error.code === '42703' || error.code === 'PGRST204'
+      ? t('Run database/PLATFORM-OPS-SETUP.sql in Supabase first.', 'សូមដំណើរការ database/PLATFORM-OPS-SETUP.sql ក្នុង Supabase ជាមុនសិន។')
+      : t('Could not save. Please try again.', 'មិនអាចរក្សាទុកបានទេ។ សូមព្យាយាមម្តងទៀត។') }
+  }
+  if (!target) return { success: t('Already support.', 'ជាជំនួយរួចហើយ។') }
+  await writeAudit(db, actor.id, 'accounts', id, 'Changed super admin role to support', { id, email: target.email, platform_role: 'owner' }, { id, email: target.email, platform_role: 'support' })
+  done()
+  return { success: t('Changed to support. It applies on their next click.', 'បានប្តូរទៅជាជំនួយ។ វាអនុវត្តនៅពេលពួកគេចុចបន្ទាប់។') }
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowRight, CalendarClock, CircleAlert, RefreshCw } from 'lucide-react'
-import { platformToday, requirePlatformOwner } from '@/lib/platform'
+import { platformToday, requirePlatformStaff } from '@/lib/platform'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getLang, getT } from '@/lib/i18n-server'
 import { formatCambodiaDateTime } from '@/lib/calendar'
@@ -41,7 +41,7 @@ const MONTH_NAMES = {
  * even if the scheduled job hasn't run.
  */
 export default async function PlatformRevenuePage() {
-  const actor = await requirePlatformOwner()
+  const actor = await requirePlatformStaff()
   const [t, lang] = await Promise.all([getT(), getLang()])
   const upkeep = await runSubscriptionUpkeep(actor.id)
   const db = createAdminClient()

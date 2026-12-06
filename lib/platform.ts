@@ -5,10 +5,24 @@ import { homeForRole } from '@/lib/roles'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Bilingual } from '@/lib/i18n'
 
-export async function requirePlatformOwner() {
+/**
+ * Any super admin, owner or support helper. For pages (support can look at everything) and for the
+ * few actions support may take: view as shop, force sign-out, their own account, support requests.
+ */
+export async function requirePlatformStaff() {
   const actor = await getAuthenticatedUser()
   if (!actor) redirect('/auth/login')
   if (actor.role !== 'super_admin') redirect(homeForRole(actor.role))
+  return actor
+}
+
+/**
+ * A super admin with full control (role owner). Every action that changes money, plans, shops,
+ * accounts or settings uses this. A support helper is sent to the overview, which explains why.
+ */
+export async function requirePlatformOwner() {
+  const actor = await requirePlatformStaff()
+  if (actor.platformRole === 'support') redirect('/platform?denied=1')
   return actor
 }
 
