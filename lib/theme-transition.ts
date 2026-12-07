@@ -9,7 +9,10 @@
  * Same file in owner-website and admin-dashboard; the reveal animation lives in globals.css.
  */
 
-type ViewTransitionDocument = Document & { startViewTransition?: (update: () => void) => unknown }
+type ViewTransitionDocument = Document & { startViewTransition?: (update: () => void) => { finished?: Promise<unknown> } }
+
+/** On <html> while the reveal runs: the CSS turns off colour fades (see globals.css). */
+export const THEME_SWITCHING_CLASS = 'theme-switching'
 
 export function switchThemeSmoothly(apply: () => void, origin?: Element | null) {
   const doc = document as ViewTransitionDocument
@@ -25,9 +28,17 @@ export function switchThemeSmoothly(apply: () => void, origin?: Element | null) 
   const y = rect && window.innerHeight ? ((rect.top + rect.height / 2) / window.innerHeight) * 100 : 0
   root.style.setProperty('--theme-x', `${x.toFixed(2)}%`)
   root.style.setProperty('--theme-y', `${y.toFixed(2)}%`)
+  // Colour fades (transition: background-color ...) would make the browser capture the new
+  // snapshot while elements still show the old colours, so the first reveal showed almost no
+  // change and the page then jumped. Turn fades off until the reveal ends.
+  root.classList.add(THEME_SWITCHING_CLASS)
+  const done = () => root.classList.remove(THEME_SWITCHING_CLASS)
   try {
-    doc.startViewTransition(apply)
+    const transition = doc.startViewTransition(apply)
+    if (transition?.finished) transition.finished.then(done, done)
+    else done()
   } catch {
     apply()
+    done()
   }
 }

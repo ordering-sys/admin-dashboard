@@ -17,6 +17,15 @@ export type ReceiptConfig = {
  */
 export async function loadReceiptConfig(restaurantId: string): Promise<ReceiptConfig> {
   const db = createAdminClient()
+  // Normally one read. Before RECEIPT-DESIGN-SETUP.sql the receipt columns are missing, the read
+  // fails, and the two separate reads below fall back to the built-in design.
+  const all = await db.from('platform_restaurants')
+    .select('public_phone, public_address, receipt_settings, receipt_logo_url').eq('id', restaurantId).maybeSingle()
+  if (!all.error) {
+    const row = (all.data ?? {}) as { public_phone?: string | null; public_address?: string | null; receipt_settings?: unknown; receipt_logo_url?: string | null }
+    const base = parseReceiptSettings({ phone: row.public_phone ?? '', address: row.public_address ?? '' }, DEFAULT_RECEIPT_SETTINGS)
+    return { settings: row.receipt_settings == null ? base : parseReceiptSettings(row.receipt_settings), defaults: base, logoUrl: row.receipt_logo_url ?? null, ready: true }
+  }
   const { data: contact } = await db.from('platform_restaurants')
     .select('public_phone, public_address').eq('id', restaurantId).maybeSingle()
   const contactRow = (contact ?? {}) as { public_phone?: string | null; public_address?: string | null }

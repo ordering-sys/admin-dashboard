@@ -15,9 +15,9 @@ export default async function WorkspaceSetupPage() {
   const user = await getAuthenticatedUser()
   if (!user) redirect('/auth/login')
   if (user.workspaceReady) redirect(homeForRole(user.role))
-  const t = await getT()
   const db = createAdminClient()
-  const [restaurant, settings] = await Promise.all([
+  const [t, restaurant, settings] = await Promise.all([
+    getT(),
     user.restaurantId ? db.from('platform_restaurants').select('name').eq('id', user.restaurantId).maybeSingle() : Promise.resolve({ data: null }),
     db.from('platform_settings').select('support_email').limit(1).maybeSingle(),
   ])
@@ -31,10 +31,16 @@ export default async function WorkspaceSetupPage() {
     // A new shop opened with "Owner pays first" has never paid: welcome them instead of "ended".
     let firstPayment = false
     if (canPay && user.restaurantId) {
+      // First: a QR paid a moment ago may only be recorded by this recheck, and it changes the
+      // last plan and the paid count read below. After it, those reads run together.
       await recheckOpenPayments(user.restaurantId)
-      const { data: last } = await db.from('platform_subscriptions').select('plan_id').eq('restaurant_id', user.restaurantId).neq('status', 'cancelled').order('period_end', { ascending: false }).limit(1).maybeSingle()
-      plans = await getPlanChoices(last?.plan_id ? String(last.plan_id) : null)
-      const { count } = await db.from('platform_payments').select('id', { count: 'exact', head: true }).eq('restaurant_id', user.restaurantId).eq('status', 'paid')
+      const restaurantId = user.restaurantId
+      const [choices, { count }] = await Promise.all([
+        db.from('platform_subscriptions').select('plan_id').eq('restaurant_id', restaurantId).neq('status', 'cancelled').order('period_end', { ascending: false }).limit(1).maybeSingle()
+          .then(({ data: last }) => getPlanChoices(last?.plan_id ? String(last.plan_id) : null)),
+        db.from('platform_payments').select('id', { count: 'exact', head: true }).eq('restaurant_id', restaurantId).eq('status', 'paid'),
+      ])
+      plans = choices
       firstPayment = count === 0
     }
     return <div className="admin-workspace admin-auth" data-theme="dark"><main className="admin-auth-card w-full max-w-lg rounded-2xl p-8">

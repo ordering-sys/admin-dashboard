@@ -58,15 +58,21 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
   }
   if (!isPlatformSection(section)) notFound()
   const config = platformSections[section]
-  const [records, clients, plans, accounts, pricingSchema, subscriptions, planUsage] = await Promise.all([
-    loadPlatformRows(config.table),
-    loadPlatformRows('platform_restaurants'),
-    loadPlatformRows('platform_plans'),
+  // The section's own table is often restaurants or plans: read it once and reuse it for the lookups.
+  const sectionRows = loadPlatformRows(config.table)
+  const [records, clients, plans, accounts, pricingSchema, subscriptions, planUsage, styleColumns, perkColumns] = await Promise.all([
+    sectionRows,
+    config.table === 'platform_restaurants' ? sectionRows : loadPlatformRows('platform_restaurants'),
+    config.table === 'platform_plans' ? sectionRows : loadPlatformRows('platform_plans'),
     section === 'clients' ? createAdminClient().from('admin_users').select('id, name, email, restaurant_id, active').eq('role', 'admin').order('created_at', { ascending: false }).limit(500) : Promise.resolve({ data: [], error: null }),
     ['plans', 'subscriptions'].includes(section) ? createAdminClient().from('platform_plans').select('price, billing_interval, offering_type').limit(1) : Promise.resolve({ error: null }),
     section === 'clients' ? createAdminClient().from('platform_subscriptions').select('restaurant_id, plan_id, status, period_end').in('status', usableSubscriptionStatuses).gte('period_end', platformToday()).order('period_end', { ascending: false }).limit(1000) : Promise.resolve({ data: [], error: null }),
     // Plans with any subscription record (current or past) cannot be deleted.
     section === 'plans' ? createAdminClient().from('platform_subscriptions').select('plan_id').limit(10000) : Promise.resolve({ data: [], error: null }),
+    // Card style columns come from PLAN-STYLE-SETUP.sql and perks from PLAN-PERKS-SETUP.sql; until then
+    // the form hides those pickers. Checked alongside the other reads instead of after them.
+    section === 'plans' ? createAdminClient().from('platform_plans').select('card_style').limit(1) : Promise.resolve({ error: null }),
+    section === 'plans' ? createAdminClient().from('platform_plans').select('perks').limit(1) : Promise.resolve({ error: null }),
   ])
   const fields: Field[] = config.fields
   const failed = records.error || clients.error || plans.error || !!accounts.error || !!subscriptions.error || !!planUsage.error
@@ -91,9 +97,6 @@ export default async function PlatformSectionPage({ params }: { params: Promise<
     return <PlatformClients restaurants={records.rows.map(row => ({ id: row.id, name: String(row.name ?? ''), contact_email: String(row.contact_email ?? ''), status: String(row.status ?? 'pending'), operations_enabled: row.operations_enabled === true, admin_domain: typeof row.admin_custom_domain === 'string' ? row.admin_custom_domain : null, subscription: currentSubscription.get(row.id) ?? null, usage: usage.get(row.id) ?? null, deleted: !!row.deleted_at }))} isOwner={actor.platformRole !== 'support'} accounts={(accounts.data ?? []).map(row => ({ id: row.id, name: row.name ?? '', email: row.email, restaurant_id: row.restaurant_id, active: row.active !== false }))} restaurantFields={fields} planOptions={plans.rows.filter(plan => plan.offering_type === 'system' && plan.status === 'active' && ['monthly', 'yearly'].includes(String(plan.billing_interval))).map(plan => ({ id: String(plan.id), name: String(plan.name), tableLimit: Number(plan.table_limit), staffLimit: Number(plan.staff_limit), price: Number(plan.price ?? plan.monthly_price ?? 0), interval: String(plan.billing_interval) })).sort((a, b) => a.price - b.price)} adminDomainRoot={adminSubdomainRoot()} adminMainDomain={adminMainDomain()} />
   }
   if (section === 'plans' && !failed && !pricingSchema.error) {
-    // Card style columns come from PLAN-STYLE-SETUP.sql; until then the form hides the style picker.
-    const styleColumns = await createAdminClient().from('platform_plans').select('card_style').limit(1)
-    const perkColumns = await createAdminClient().from('platform_plans').select('perks').limit(1)
     return <PlatformPlans pricingUrl={publicPricingUrl()} styleReady={!styleColumns.error} perksReady={!perkColumns.error} plans={records.rows.map(row => ({
       id: row.id,
       name: String(row.name ?? ''),

@@ -51,7 +51,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const back = user.role === 'super_admin' ? '/platform/payments' : '/help'
   const line = 'flex justify-between gap-4 py-2'
 
-  return <main className="min-h-screen bg-(--bg-surface) px-4 py-8 text-(--text-primary) print:bg-white print:p-0 print:text-black">
+  return <main className="min-h-[calc(100*var(--vh))] bg-(--bg-surface) px-4 py-8 text-(--text-primary) print:bg-white print:p-0 print:text-black">
     <div className="mx-auto mb-4 flex max-w-2xl flex-wrap items-center justify-between gap-3 print:hidden">
       <Link href={back} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-(--primary)"><ArrowLeft size={16} aria-hidden />{t('Back', 'ត្រឡប់ក្រោយ')}</Link>
       <PrintButton />
@@ -70,7 +70,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         </div>
       </header>
 
-      <section aria-label={t('Billed to', 'ចេញវិក្កយបត្រជូន')} className="border-b border-(--bg-border) py-6 print:border-black/20">
+      <section aria-label={t('Billed to', 'ចេញជូន')} className="border-b border-(--bg-border) py-6 print:border-black/20">
         <p className="text-xs font-semibold text-(--text-secondary) print:text-black/70">{t('Billed to', 'ចេញជូន')}</p>
         <p className="mt-1 text-lg font-semibold [overflow-wrap:anywhere]">{row.restaurant?.name ?? '—'}</p>
       </section>

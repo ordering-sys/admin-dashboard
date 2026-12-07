@@ -157,7 +157,7 @@ test('stylesheets use the zoom-aware viewport units, never raw vw/vh', () => {
 test('components size with zoom-aware viewport units (except the separate print window)', () => {
   const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)])
   for (const file of [...walk(path.join(root, 'app')), ...walk(path.join(root, 'components'))].filter(name => name.endsWith('.tsx'))) {
-    const source = fs.readFileSync(file, 'utf8').replace(/printWindow\.document\.write\(`[\s\S]*?`\)/g, '').replace(/sizes="[^"]*"/g, '')
+    const source = fs.readFileSync(file, 'utf8').replace(/(printWindow\.document\.write|openPrintWindow)\(`[\s\S]*?`\)/g, '').replace(/sizes="[^"]*"/g, '')
     assert.doesNotMatch(source, /\d(vw|vh|dvh|svh|lvh)\b|\b(min-h|max-h|h|w)-(screen|dvh|svh)\b/, `${path.relative(root, file)} uses a raw viewport unit`)
   }
 })

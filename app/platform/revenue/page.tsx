@@ -44,21 +44,22 @@ const MONTH_NAMES = {
 export default async function PlatformRevenuePage() {
   const actor = await requirePlatformStaff()
   const [t, lang] = await Promise.all([getT(), getLang()])
-  const upkeep = await runSubscriptionUpkeep(actor.id)
   const db = createAdminClient()
   const today = platformToday()
   const thisMonth = today.slice(0, 7)
   const firstMonth = monthBefore(thisMonth, MONTHS - 1)
   // From the first of the oldest month, Cambodia time.
   const since = new Date(Date.parse(`${firstMonth}-01T00:00:00+07:00`)).toISOString()
-  const [payments, subs, monthly] = await Promise.all([
+  // Upkeep can change subscription statuses, so the subscriptions and monthly value are read after
+  // it. Paid payments don't depend on it and load at the same time.
+  const [payments, [upkeep, subs, monthly]] = await Promise.all([
     db.from('platform_payments')
       .select('id, bill_number, kind, amount, currency, paid_at, restaurant:platform_restaurants!platform_payments_restaurant_id_fkey(name), plan:platform_plans!platform_payments_plan_id_fkey(name)')
       .eq('status', 'paid').gte('paid_at', since).order('paid_at', { ascending: false }).limit(5000),
-    db.from('platform_subscriptions')
+    runSubscriptionUpkeep(actor.id).then(upkeep => Promise.all([upkeep, db.from('platform_subscriptions')
       .select('id, restaurant_id, status, period_end, restaurant:platform_restaurants(name, status), plan:platform_plans!platform_subscriptions_plan_id_fkey(name, price, billing_interval, offering_type)')
       .neq('status', 'cancelled').order('period_end', { ascending: false }).limit(5000),
-    db.rpc('platform_monthly_value'),
+    db.rpc('platform_monthly_value')])),
   ])
   const failed = !!payments.error || !!subs.error
 

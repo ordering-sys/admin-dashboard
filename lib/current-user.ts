@@ -53,10 +53,11 @@ async function loadAuthenticatedUser(): Promise<CurrentUser | null> {
     // The shop, its plan and the staff allowance are independent reads: run them together, so a page
     // click waits for one database round trip here instead of three in a row. The plan results are
     // used only when the shop turns out to be active and set up, exactly as before.
+    const planResult = getRestaurantPlan(data.restaurant_id)
     const [{ data: restaurant, error: restaurantError }, result, staffLocked] = await Promise.all([
       supabase.from('platform_restaurants').select('name, status, operations_enabled').eq('id', data.restaurant_id).maybeSingle(),
-      getRestaurantPlan(data.restaurant_id),
-      isStaffLocked(data.id, data.role, data.restaurant_id),
+      planResult,
+      isStaffLocked(data.id, data.role, data.restaurant_id, planResult),
     ])
     if (restaurantError || restaurant?.status !== 'active') return null
     workspaceReady = restaurant.operations_enabled === true

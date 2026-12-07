@@ -21,23 +21,28 @@ export default async function HelpPage() {
   if (actor.role !== 'admin') redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
   const [t, lang] = await Promise.all([getT(), getLang()])
   const db = createAdminClient()
-  // A QR paid after the owner closed it still counts: look again before showing the plan.
-  await recheckOpenPayments(actor.restaurantId)
+  // A QR paid after the owner closed it still counts: the plan and payment history are read only
+  // after this recheck. The tickets and contact settings don't depend on it, so they load meanwhile.
   // The owner's own tickets and payments only: restaurant comes from the session.
-  const [plan, planRequests, messages, payments] = await Promise.all([
+  const afterRecheck = recheckOpenPayments(actor.restaurantId).then(() => Promise.all([
     getPlanSummary(actor.restaurantId).catch(() => null),
-    db.from('platform_support_tickets').select('id, subject, status, priority, created_at').eq('restaurant_id', actor.restaurantId).like('subject', `${PLAN_REQUEST_PREFIX}%`).order('created_at', { ascending: false }).limit(10),
-    db.from('platform_support_tickets').select('id, subject, status, priority, created_at').eq('restaurant_id', actor.restaurantId).like('subject', `${HELP_PREFIX}%`).order('created_at', { ascending: false }).limit(10),
     // Missing table (SQL not applied yet) just means no history.
     db.from('platform_payments').select('id, bill_number, amount, status, note, resolved_at, kind, created_at, paid_at, platform_plans!platform_payments_plan_id_fkey(name)')
       .eq('restaurant_id', actor.restaurantId).in('status', ['paid', 'failed']).order('created_at', { ascending: false }).limit(8),
+  ]))
+  const [[plan, payments], planRequests, messages, settings] = await Promise.all([
+    afterRecheck,
+    db.from('platform_support_tickets').select('id, subject, status, priority, created_at').eq('restaurant_id', actor.restaurantId).like('subject', `${PLAN_REQUEST_PREFIX}%`).order('created_at', { ascending: false }).limit(10),
+    db.from('platform_support_tickets').select('id, subject, status, priority, created_at').eq('restaurant_id', actor.restaurantId).like('subject', `${HELP_PREFIX}%`).order('created_at', { ascending: false }).limit(10),
+    // Only used when there is no current plan, but cheap, so it loads alongside instead of after.
+    db.from('platform_settings').select('*').limit(1).maybeSingle(),
   ])
   const paymentRows = (payments.data ?? []) as unknown as { id: string; bill_number: string; amount: string; status: string; note: string | null; resolved_at: string | null; kind: string; created_at: string; paid_at: string | null; platform_plans: { name: string } | null }[]
   const requests = [...(planRequests.data ?? []).map(row => ({ ...row, kind: 'plan' as const })), ...(messages.data ?? []).map(row => ({ ...row, kind: 'help' as const }))]
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12)
   const historyFailed = !!planRequests.error || !!messages.error
   // Without a current plan the summary is null; still show how to reach us.
-  const contact = plan?.contact ?? contactFromSettings((await db.from('platform_settings').select('*').limit(1).maybeSingle()).data as Record<string, unknown> | null)
+  const contact = plan?.contact ?? contactFromSettings(settings.data as Record<string, unknown> | null)
   const shop = actor.restaurantName ?? ''
 
   const statusBadge = (status: string) => status === 'resolved'

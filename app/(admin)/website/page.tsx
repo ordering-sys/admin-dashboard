@@ -22,26 +22,43 @@ import type { Translate } from '@/lib/i18n'
 
 const setupError = (t: Translate, file: string) => <p role="alert" className="text-sm text-(--danger)">{t(`Unavailable. Apply ${file} and refresh.`, `មិនអាចប្រើបានទេ។ សូមអនុវត្ត ${file} ហើយផ្ទុកឡើងវិញ។`)}</p>
 
+const SHOP_GROUPS = {
+  publicInfo: 'public_description, public_about_quote, public_address, public_phone, public_email, public_hours',
+  appearance: 'public_accent_color, public_glass_color',
+  seasonal: 'public_template_key, public_template_starts_at, public_template_ends_at',
+  images: SHOP_IMAGE_COLUMNS.join(', '),
+  domain: 'public_custom_domain, public_subdomain',
+}
+
+/**
+ * Each tab's columns come from its own setup script. Normally one read covers them all. If any
+ * column is missing, that read fails, and each group is read on its own (together), so a missing
+ * setup only disables its own tab.
+ */
+async function readShopSettings(restaurantId: string) {
+  const db = createAdminClient()
+  type Cols<K extends string> = { [key in K]: string | null } | null
+  const read = (columns: string) => db.from('platform_restaurants').select(columns).eq('id', restaurantId).maybeSingle()
+  const all = await read(Object.values(SHOP_GROUPS).join(', '))
+  const [info, look, season, images, domain] = all.error
+    ? await Promise.all([SHOP_GROUPS.publicInfo, SHOP_GROUPS.appearance, SHOP_GROUPS.seasonal, SHOP_GROUPS.images, SHOP_GROUPS.domain].map(read))
+    : [all, all, all, all, all]
+  return {
+    publicInfo: info.data as Cols<'public_description' | 'public_about_quote' | 'public_address' | 'public_phone' | 'public_email' | 'public_hours'>, publicInfoError: info.error,
+    appearance: look.data as Cols<'public_accent_color' | 'public_glass_color'>, appearanceError: look.error,
+    seasonal: season.data as Cols<'public_template_key' | 'public_template_starts_at' | 'public_template_ends_at'>, seasonalError: season.error,
+    imageRow: images.data as Record<string, string | null> | null, imagesError: images.error,
+    domainRow: domain.data as Cols<'public_custom_domain' | 'public_subdomain'>, domainError: domain.error,
+  }
+}
+
 export default async function GuestWebsitePage() {
   const actor = await requireRestaurantUser()
   if (actor.role !== 'admin') redirect(actor.role === 'chef' ? '/kds' : '/dashboard')
-  const t = await getT()
-  const db = createAdminClient()
-  // Separate queries, so one missing database setup only disables its own tab.
-  const { data: publicInfo, error: publicInfoError } = await db.from('platform_restaurants')
-    .select('public_description, public_about_quote, public_address, public_phone, public_email, public_hours')
-    .eq('id', actor.restaurantId).maybeSingle()
-  const { data: appearance, error: appearanceError } = await db.from('platform_restaurants')
-    .select('public_accent_color, public_glass_color').eq('id', actor.restaurantId).maybeSingle()
-  const { data: seasonal, error: seasonalError } = await db.from('platform_restaurants')
-    .select('public_template_key, public_template_starts_at, public_template_ends_at').eq('id', actor.restaurantId).maybeSingle()
-  const { data: imageRow, error: imagesError } = await db.from('platform_restaurants')
-    .select(SHOP_IMAGE_COLUMNS.join(', ')).eq('id', actor.restaurantId).maybeSingle()
-  const { data: domainRow, error: domainError } = await db.from('platform_restaurants')
-    .select('public_custom_domain, public_subdomain').eq('id', actor.restaurantId).maybeSingle()
-  const perks = await getPlanPerks(actor.restaurantId)
-  // Platform-wide switch (Themes & features): blocks a feature for everyone, on top of the plan.
-  const statuses = await getFeatureStatuses()
+  // The shop's settings, the plan perks and the platform-wide switches (Themes & features, which
+  // block a feature for everyone on top of the plan) are independent: read them together.
+  const [t, shop, perks, statuses] = await Promise.all([getT(), readShopSettings(actor.restaurantId), getPlanPerks(actor.restaurantId), getFeatureStatuses()])
+  const { publicInfo, publicInfoError, appearance, appearanceError, seasonal, seasonalError, imageRow, imagesError, domainRow, domainError } = shop
   const colorsStatus = statuses.get(PERK_CUSTOM_COLORS)
   const templateStatus = Object.fromEntries(SEASONAL_TEMPLATES.map(template => [template.key, statuses.get(templatePerk(template.key))]))
   const storedImages = imageRow as Record<string, string | null> | null

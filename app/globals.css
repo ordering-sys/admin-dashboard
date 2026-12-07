@@ -505,6 +505,8 @@ html[data-admin-accent='custom'] .admin-workspace { --accent-d: var(--custom-d);
   to { clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 0%)); }
 }
 @media (prefers-reduced-motion: reduce) { ::view-transition-new(root) { animation: none; } }
+/* Set by lib/theme-transition.ts during a theme switch: no colour fades, so the reveal shows the real new theme. */
+.theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 
 /* Route loading skeleton (components/PageSkeleton.tsx). Appears after 150ms so fast navigations
    never flash; one opacity pulse on the wrapper keeps it to a single composited layer. */

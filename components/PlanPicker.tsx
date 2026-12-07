@@ -130,7 +130,7 @@ export function PlanPicker({ plans: allPlans, need, canRequest = false, canPay =
     </div>
     {canRequest && openRequest && !result && <p className="flex items-start gap-2 rounded-xl bg-(--fresh-glow) p-3 text-xs leading-5 text-(--fresh)"><Clock3 size={15} className="mt-0.5 shrink-0" aria-hidden />
       {t(`Your request for ${openRequest.plan} is ${openRequest.status === 'in_progress' ? 'being handled' : 'sent'}. We’ll contact you soon.`, `សំណើរបស់អ្នកសម្រាប់ ${openRequest.plan} ${openRequest.status === 'in_progress' ? 'កំពុងដំណើរការ' : 'បានផ្ញើ'}។ យើងនឹងទាក់ទងអ្នកឆាប់ៗ។`)}</p>}
-    {canPay && payingPlan && <PaymentDialog onClose={() => setPaying(null)}><PlanPayment key={payingPlan.id} planId={payingPlan.id} planName={payingPlan.name} reopenOnPaid={reopenOnPaid} onClose={() => setPaying(null)} /></PaymentDialog>}
+    {canPay && payingPlan && <PaymentDialog label={t(`Pay for ${payingPlan.name}`, `បង់ប្រាក់សម្រាប់ ${payingPlan.name}`)} onClose={() => setPaying(null)}><PlanPayment key={payingPlan.id} planId={payingPlan.id} planName={payingPlan.name} reopenOnPaid={reopenOnPaid} onClose={() => setPaying(null)} /></PaymentDialog>}
     {canRequest && chosenPlan && <form onSubmit={event => { event.preventDefault(); void send() }} className="grid gap-2 rounded-xl border border-(--bg-border) bg-(--bg-surface) p-3">
       <label className="grid gap-1.5 text-xs font-semibold">{t(`Note for ${chosenPlan.name} (optional)`, `កំណត់ចំណាំសម្រាប់ ${chosenPlan.name} (ស្រេចចិត្ត)`)}
         <textarea value={note} onChange={event => setNote(event.target.value)} maxLength={500} rows={2} placeholder={t('e.g. Please switch before Friday.', 'ឧ. សូមប្តូរមុនថ្ងៃសុក្រ។')}
@@ -163,11 +163,11 @@ export function ContactLinks({ contact, subject }: { contact: SupportContact | n
 }
 
 /** The KHQR payment as a popup over the page, so the QR is the only thing in view. */
-function PaymentDialog({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+function PaymentDialog({ children, label, onClose }: { children: ReactNode; label: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
-  return <dialog ref={ref} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}
-    className="m-auto max-h-[calc(100dvh-24px)] w-[min(460px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-(--bg-border) bg-(--bg-card) p-0 text-(--text-primary) shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+  return <dialog ref={ref} aria-label={label} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}
+    className="m-auto max-h-[calc(100*var(--dvh)-24px)] w-[min(460px,calc(100*var(--vw)-24px))] overflow-y-auto rounded-2xl border border-(--bg-border) bg-(--bg-card) p-0 text-(--text-primary) shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm">
     {children}
   </dialog>
 }

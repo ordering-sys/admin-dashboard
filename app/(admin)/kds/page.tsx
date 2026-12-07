@@ -9,15 +9,13 @@ export default async function KDSPage() {
   if (!actor) redirect('/auth/login')
   if (actor.role === 'super_admin') redirect('/platform')
 
-  const { data: restaurant } = await createAdminClient()
-    .from('platform_restaurants')
-    .select('receipt_qr_url')
-    .eq('id', actor.restaurantId)
-    .maybeSingle()
+  // The QR link and the receipt design are independent reads: run them together.
+  const [{ data: restaurant }, { settings, logoUrl }] = await Promise.all([
+    createAdminClient().from('platform_restaurants').select('receipt_qr_url').eq('id', actor.restaurantId).maybeSingle(),
+    loadReceiptConfig(actor.restaurantId),
+  ])
   const receiptQrUrl =
     (restaurant as { receipt_qr_url?: string | null } | null)?.receipt_qr_url ?? null
-
-  const { settings, logoUrl } = await loadReceiptConfig(actor.restaurantId)
 
   return <KDSClient role={actor.role} receiptQrUrl={receiptQrUrl} receipt={{ settings, hasLogo: Boolean(logoUrl), shopName: actor.restaurantName ?? '' }} />
 }
